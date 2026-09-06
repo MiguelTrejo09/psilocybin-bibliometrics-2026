@@ -1,10 +1,10 @@
 # Search strategies (PRISMA-S documentation)
 
-All searches executed on 27 August 2026. No language limit; no full-text availability limit.
+All searches executed on 05 September 2026. No language limit; no full-text availability limit.
 
 ## Bibliometric arm (broad strategies; reviews eligible)
 
-**Web of Science Core Collection** (advanced search)
+**Web of Science Core Collection** (advanced search) 1,846
 ```
 (( TS=(psilocyb*) OR TS=("psilocybin therapy") OR TS=("psilocybin-assisted therapy") OR TS=("psilocybin assisted therapy") OR TI=(psilocybin OR psilocybe OR psilocibin) OR AB=(psilocybin OR psilocybe OR psilocibin) ) AND ( TS=(depress*) OR TS=(anxiety) OR TS=(dysthymia) OR TS=("depression and anxiety") OR TI=(depression OR depressive OR anxiety OR anxious) OR AB=(depression OR depressive OR anxiety OR anxious))) and 2022 or 2023 or 2024 or 2025 or 2026 (Publication Years) and Web of Science Core Collection (Database)
 ```
@@ -13,9 +13,9 @@ LINK https://www.webofscience.com/wos/alldb/summary/4fb38d7a-7c35-4ec2-8903-4ad1
 
 **Scopus**
 ```
-TITLE-ABS-KEY ( ( psilocybin OR psilocibin OR psilocybe OR "psilocybin therapy" OR "psilocybin-assisted therapy" OR "psilocybin assisted therapy" ) AND ( depress* OR dysthymi* OR anxi* OR "depressive disorder" OR "major depressive disorder" OR "treatment-resistant depression" ) ) AND ( LIMIT-TO ( DOCTYPE , "ar" ) OR LIMIT-TO ( DOCTYPE , "re" ) ) AND PUBYEAR > 2021 AND PUBYEAR < 2027
+TITLE-ABS-KEY ( ( psilocybin OR psilocibin OR psilocybe OR "psilocybin therapy" OR "psilocybin-assisted therapy" OR "psilocybin assisted therapy" ) AND ( depress* OR dysthymi* OR anxi* OR "depressive disorder" OR "major depressive disorder" OR "treatment-resistant depression" ) ) AND PUBYEAR > 2021 AND PUBYEAR < 2027 AND ( LIMIT-TO ( DOCTYPE , "ar" ) OR LIMIT-TO ( DOCTYPE , "re" ) )
 ```
-Retrieved: 1,045. Export: CSV, full record.
+Retrieved: 1,055. Export: CSV, full record.
 
 **PubMed** (bibliometric string)
 ```

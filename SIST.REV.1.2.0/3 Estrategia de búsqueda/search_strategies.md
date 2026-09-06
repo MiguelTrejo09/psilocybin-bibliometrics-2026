@@ -19,9 +19,9 @@ Retrieved: 1,055. Export: CSV, full record.
 
 **PubMed** (bibliometric string)
 ```
-Search: "psilocyb*"[Title/Abstract] OR (("psilocybin"[MeSH Terms] OR "psilocybe"[MeSH Terms])) AND ("depress*"[Title/Abstract] OR "anxiety*"[Title/Abstract] OR "depression"[MeSH Terms] OR "Depressive Disorder"[MeSH] OR "anxiety"[MeSH Terms] OR "Anxiety Disorders"[MeSH]) Filters: MEDLINE, from 2022 - 2027
+Search: "psilocyb*"[Title/Abstract] OR (("psilocybin"[MeSH Terms] OR "psilocybe"[MeSH Terms])) AND ("depress*"[Title/Abstract] OR "anxiety*"[Title/Abstract] OR "depression"[MeSH Terms] OR "Depressive Disorder"[MeSH] OR "anxiety"[MeSH Terms] OR "Anxiety Disorders"[MeSH]) Filters: , from 2022 - 2027
 ```
-Retrieved: 654. Export: CSV summary / MEDLINE.
+Retrieved: 937 results. Export: CSV summary / .
 
 ## Meta-analytic arm (restrictive strategies; execution pending PROSPERO confirmation)
 
@@ -29,20 +29,21 @@ Retrieved: 654. Export: CSV summary / MEDLINE.
 ```
  (((("psilocyb*"[Title/Abstract] OR (("psilocybin"[MeSH Terms] OR "psilocybe"[MeSH Terms]))) AND ("depress*"[Title/Abstract] OR "anxiety*"[Title/Abstract] OR "depression"[MeSH Terms] OR "Depressive Disorder"[MeSH] OR "anxiety"[MeSH Terms] OR "Anxiety Disorders"[MeSH])) AND ((randomized controlled trial[pt] OR "clinical trial, phase ii"[pt] OR "clinical trial, phase iii"[pt] OR "clinical trial, phase iv"[pt] OR randomi*[tiab]))) NOT (("systematic review"[Publication Type] OR "meta analysis"[Publication Type] OR "clinical trial, phase i"[Publication Type]))) AND ((medline[Filter]) AND (humans[Filter]) AND (2022:2026[pdat])) Filters: Humans, MEDLINE
 ```
-102 RESULTADOS
+104 RESULTADOS
 
-**Cochrane CENTRAL** (Trials tab) EBM Reviews - Cochrane Central Register of Controlled Trials <May 2026> OVID
+**OVID :Cochrane CENTRAL** (Trials tab)  
 
-Buscar en todas las revistas de Ovid (Referencias + Abstracts + Revistas Suscritas) 143
-
-EBM Reviews - Cochrane Central Register of Controlled Trials <July 2026> 245
-
-APA PsycInfo <1806 to August 2026 Week 3> 287
+    
+7 not 10
+Buscar en todas las revistas de Ovid (Referencias + Abstracts + Revistas Suscritas) 98
+Buscar en revistas suscritas (Texto Completo) 30
+EBM Reviews - Cochrane Central Register of Controlled Trials <July 2026> 300
+APA PsycInfo <1806 to August 2026 Week 5> 337
 
 ```
 ((("psilocyb*".ab. or "psilocyb*".ti.) and (("depressi*".ab. or "depressi*".ti. or (depresive disorders or major depression or depression).hw.) or ("anxiety*".ab. or "anxiety*".ti. or (anxiety or Anxiety Disorders or anxious).hw.))) or ((("psilocybin" or "psilocybe") and ("depression" or "anxiety")).mh.)) not (("lsd therapy" or "ayahuasca" or "iboga" or "mdma" or "dmt" or "mescaline" or "peyote" or "dmt therapy" or "lysergic" or "lsd").kw. or ("systematic" or "meta-analysis").ti.)
 ```
-•		limit  to yr="2022 -Current" HITS 675
+•		limit  to yr="2022 -Current" HITS 765
 
 
 **medRxiv** medRxiv THE PREPRINT SERVER FOR HEALTH SCIENCES (complementary preprint source, includes medRxiv)

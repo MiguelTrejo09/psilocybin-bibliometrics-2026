@@ -1,0 +1,320 @@
+#!/usr/bin/env python3
+"""Integrate the RIS and CSV exports into one deduplicated BibTeX file."""
+
+import csv
+import hashlib
+import re
+import sys
+import unicodedata
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+RAW = ROOT / "raw"
+OUTPUT = ROOT / "data" / "references_integrated.bib"
+csv.field_size_limit(sys.maxsize)
+
+
+def clean(value):
+    if value is None:
+        return ""
+    return str(value).replace("\x00", "").strip()
+
+
+def norm_doi(value):
+    value = clean(value).lower()
+    value = re.sub(r"^https?://(dx\.)?doi\.org/", "", value)
+    value = re.sub(r"^doi:\s*", "", value)
+    return value.rstrip(" .;,")
+
+
+def norm_title(value):
+    value = unicodedata.normalize("NFKD", clean(value))
+    value = value.encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]", "", value)
+
+
+def ris_records(path):
+    records = []
+    current = {}
+    current_tag = ""
+    with path.open(encoding="utf-8-sig") as handle:
+        for raw_line in handle:
+            line = raw_line.rstrip("\r\n")
+            tag = line[:2]
+            value = line[6:].strip() if len(line) >= 6 else ""
+            if tag == "TY":
+                current = {"type": value}
+                current_tag = tag
+            elif tag == "ER":
+                if current:
+                    records.append(current)
+                current = {}
+                current_tag = ""
+            elif tag.strip():
+                current_tag = tag
+                current.setdefault(tag, []).append(value)
+            elif current and current_tag:
+                current.setdefault(current_tag, []).append(line.strip())
+    return records
+
+
+def first(record, *names):
+    for name in names:
+        values = record.get(name, [])
+        if values:
+            return clean(values[0])
+    return ""
+
+
+def join_values(record, *names, separator="; "):
+    values = []
+    for name in names:
+        values.extend(clean(value) for value in record.get(name, []) if clean(value))
+    return separator.join(dict.fromkeys(values))
+
+
+def parse_ris(path, source):
+    output = []
+    for record in ris_records(path):
+        authors = record.get("AU", [])
+        output.append(
+            {
+                "source": source,
+                "title": first(record, "TI", "T1"),
+                "authors": authors,
+                "journal": first(record, "T2", "JO", "J2"),
+                "year": first(record, "PY"),
+                "volume": first(record, "VL"),
+                "number": first(record, "IS"),
+                "pages": "–".join(
+                    value
+                    for value in (first(record, "SP"), first(record, "EP"))
+                    if value
+                ),
+                "doi": norm_doi(first(record, "DO", "DI")),
+                "abstract": first(record, "AB"),
+                "keywords": join_values(record, "KW", "DE", "ID"),
+                "url": first(record, "UR"),
+                "issn": join_values(record, "SN", separator=", "),
+                "pmid": first(record, "PMID"),
+                "document_type": first(record, "M3", "TY"),
+            }
+        )
+    return output
+
+
+def split_scopus_authors(value):
+    return [part.strip() for part in clean(value).split(";") if part.strip()]
+
+
+def split_pubmed_authors(value):
+    return [part.strip() for part in clean(value).split(",") if part.strip()]
+
+
+def parse_scopus(path):
+    output = []
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
+        for row in reader:
+            output.append(
+                {
+                    "source": "Scopus",
+                    "title": clean(row.get("Title")),
+                    "authors": split_scopus_authors(row.get("Authors")),
+                    "journal": clean(row.get("Source title")),
+                    "year": clean(row.get("Year")),
+                    "volume": clean(row.get("Volume")),
+                    "number": clean(row.get("Issue")),
+                    "pages": "–".join(
+                        value
+                        for value in (
+                            clean(row.get("Page start")),
+                            clean(row.get("Page end")),
+                        )
+                        if value
+                    ),
+                    "doi": norm_doi(row.get("DOI")),
+                    "abstract": clean(row.get("Abstract")),
+                    "keywords": "; ".join(
+                        value
+                        for value in (
+                            clean(row.get("Author Keywords")),
+                            clean(row.get("Index Keywords")),
+                        )
+                        if value
+                    ),
+                    "url": clean(row.get("Link")),
+                    "issn": clean(row.get("ISSN")),
+                    "pmid": clean(row.get("PubMed ID")),
+                    "document_type": clean(row.get("Document Type")),
+                }
+            )
+    return output
+
+
+def pubmed_author(value):
+    value = clean(value)
+    if not value:
+        return ""
+    parts = value.rsplit(" ", 1)
+    return f"{parts[0]}, {parts[1]}" if len(parts) == 2 else value
+
+
+def parse_pubmed(path):
+    output = []
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        for row in csv.DictReader(handle):
+            citation = clean(row.get("Citation"))
+            pages = ""
+            match = re.search(r";\d+(?:\(\d+\))?:(\d+(?:-\d+)?|[A-Za-z0-9-]+)", citation)
+            if match:
+                pages = match.group(1)
+            output.append(
+                {
+                    "source": "PubMed",
+                    "title": clean(row.get("Title")),
+                    "authors": [
+                        pubmed_author(author)
+                        for author in clean(row.get("Authors")).split(",")
+                        if clean(author)
+                    ],
+                    "journal": clean(row.get("Journal/Book")),
+                    "year": clean(row.get("Publication Year")),
+                    "volume": "",
+                    "number": "",
+                    "pages": pages,
+                    "doi": norm_doi(row.get("DOI")),
+                    "abstract": "",
+                    "keywords": "",
+                    "url": "",
+                    "issn": "",
+                    "pmid": clean(row.get("PMID")),
+                    "document_type": "Journal Article",
+                }
+            )
+    return output
+
+
+def merge_records(records):
+    merged = {}
+    order = []
+    for record in records:
+        key = ("doi", record["doi"]) if record["doi"] else ("title", norm_title(record["title"]))
+        if not key[1]:
+            key = ("record", len(order))
+        if key not in merged:
+            merged[key] = record
+            order.append(key)
+            continue
+        target = merged[key]
+        for field in (
+            "title",
+            "journal",
+            "year",
+            "volume",
+            "number",
+            "pages",
+            "doi",
+            "abstract",
+            "keywords",
+            "url",
+            "issn",
+            "pmid",
+            "document_type",
+        ):
+            if not target[field] and record[field]:
+                target[field] = record[field]
+        if len(record["authors"]) > len(target["authors"]):
+            target["authors"] = record["authors"]
+        target["source"] = "; ".join(
+            dict.fromkeys(target["source"].split("; ") + record["source"].split("; "))
+        )
+    return [merged[key] for key in order]
+
+
+def bib_escape(value):
+    value = clean(value)
+    value = value.replace("\\", r"\textbackslash{}")
+    for char in ("&", "%", "#", "_"):
+        value = value.replace(char, "\\" + char)
+    return value.replace("{", r"\{").replace("}", r"\}")
+
+
+def key_for(record, used):
+    author = record["authors"][0] if record["authors"] else "reference"
+    surname = re.sub(r"[^A-Za-z0-9]", "", author.split(",")[0]).lower() or "reference"
+    year = re.sub(r"[^0-9]", "", record["year"])[:4] or "nd"
+    digest = hashlib.sha1(
+        (record["doi"] or record["title"]).encode("utf-8")
+    ).hexdigest()[:6]
+    base = f"{surname}{year}{digest}"
+    key = base
+    index = 2
+    while key in used:
+        key = f"{base}{index}"
+        index += 1
+    used.add(key)
+    return key
+
+
+def to_bibtex(record, used):
+    entry_type = (
+        "inproceedings"
+        if "conference" in record["document_type"].lower()
+        or "meeting abstract" in record["document_type"].lower()
+        else "article"
+    )
+    fields = [
+        ("author", " and ".join(record["authors"])),
+        ("title", record["title"]),
+        ("journal", record["journal"]),
+        ("year", record["year"]),
+        ("volume", record["volume"]),
+        ("number", record["number"]),
+        ("pages", record["pages"]),
+        ("doi", record["doi"]),
+        ("issn", record["issn"]),
+        ("abstract", record["abstract"]),
+        ("keywords", record["keywords"]),
+        ("url", record["url"]),
+        ("pmid", record["pmid"]),
+        ("note", f"Source: {record['source']}"),
+    ]
+    lines = [f"@{entry_type}{{{key_for(record, used)},"]
+    for name, value in fields:
+        if value:
+            lines.append(f"  {name} = {{{bib_escape(value)}}},")
+    lines[-1] = lines[-1].rstrip(",")
+    lines.append("}")
+    return "\n".join(lines)
+
+
+def main():
+    records = []
+    records.extend(parse_ris(RAW / "savedrecs (1).ris", "Web of Science"))
+    records.extend(parse_ris(RAW / "savedrecs (2).ris", "Web of Science"))
+    records.extend(
+        parse_scopus(
+            RAW
+            / "export_d288e58d-73a0-4753-bd55-252bb1b3bf8a_2026-09-06T035102.817750959.csv"
+        )
+    )
+    records.extend(parse_pubmed(RAW / "pubmed.csv-psilocybTi-set.csv"))
+    integrated = merge_records(records)
+    used = set()
+    OUTPUT.parent.mkdir(exist_ok=True)
+    OUTPUT.write_text(
+        "% Generated from the four raw exports by scripts/03_integrate_references_bibtex.py\n"
+        + "\n\n".join(to_bibtex(record, used) for record in integrated)
+        + "\n",
+        encoding="utf-8",
+    )
+    print(
+        f"Input records: {len(records)} | Unique references: {len(integrated)} | "
+        f"Output: {OUTPUT}"
+    )
+
+
+if __name__ == "__main__":
+    main()

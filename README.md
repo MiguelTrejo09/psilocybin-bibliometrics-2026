@@ -23,6 +23,8 @@ Full search strategies for every database are in `docs/search_strategies.md` and
 data/       corpus_unique_tridatabase.csv  (derived, deduplicated corpus: source, title, year, DOI, document type)
 scripts/    01_deduplication_pipeline.py   (executable pipeline; accepts WoS RIS,
                                              Scopus CSV and PubMed CSV paths)
+            03_integrate_references_bibtex.py (integrates all four raw exports into
+                                                data/references_integrated.bib)
             02_bibliometrix_replication.R  (replication in R/bibliometrix from WoS RIS)
 results/    tables/  T0-T8 (PRISMA-S flow, annual production, sources, authors, countries, keywords, most cited, document types)
             figures/ F1-F4 (600 dpi TIFF for submission + PNG previews)
@@ -42,6 +44,19 @@ python scripts\01_deduplication_pipeline.py --wos "path\savedrecs (1).ris" "path
 WoS RIS files are processed first, followed by Scopus and PubMed. Duplicate
 records are matched by normalized DOI and then normalized title; the first
 database in that order is retained.
+
+### Integrated bibliography
+
+The four raw exports can be integrated into one deduplicated BibTeX file:
+
+```text
+python scripts\03_integrate_references_bibtex.py
+```
+
+The command writes `data/references_integrated.bib`, deduplicating first by
+normalized DOI and then by normalized title while retaining available metadata
+from Web of Science, Scopus, and PubMed. The current export contains 2,130
+unique references from 3,838 input records.
 
 ### Running on Windows without changing the PowerShell execution policy
 

@@ -1,0 +1,232 @@
+$MainInformation
+ [1] "\n\nMAIN INFORMATION ABOUT DATA\n\n"                  "Timespan                              2022 : 2026 \n"
+ [3] "Sources (Journals, Books, etc)        632 \n"         "Documents                             2052 \n"       
+ [5] "Annual Growth Rate %                  9.95 \n"        "Document Average Age                  1.79 \n"       
+ [7] "Average citations per doc             1.267 \n"       "Average citations per year per doc    0.3422 \n"     
+ [9] "References                            1 \n"           "\nDOCUMENT TYPES                     \n"             
+[11] "article                 1203 \n"                      "biographical-item       1 \n"                        
+[13] "correction              23 \n"                        "editorial material      141 \n"                      
+[15] "letter                  20 \n"                        "meeting abstract        115 \n"                      
+[17] "news item               7 \n"                         "proceedings paper       1 \n"                        
+[19] "review                  541 \n"                       "\nDOCUMENT CONTENTS\n"                               
+[21] "Keywords Plus (ID)                    2399 \n"        "Author's Keywords (DE)                589 \n"        
+[23] "\nAUTHORS\n"                                          "Authors                               6896 \n"       
+[25] "Author Appearances                    12474 \n"       "Authors of single-authored docs       166 \n"        
+[27] "\nAUTHORS COLLABORATION\n"                            "Single-authored docs                  204 \n"        
+[29] "Documents per Author                  0.298 \n"       "Co-Authors per Doc                    6.08 \n"       
+[31] "International co-authorships %        0 \n"           "\n"                                                  
+
+$MainInformationDF
+                          Description   Results
+1         MAIN INFORMATION ABOUT DATA          
+2                            Timespan 2022:2026
+3      Sources (Journals, Books, etc)       632
+4                           Documents      2052
+5                Annual Growth Rate %      9.95
+6                Document Average Age      1.79
+7           Average citations per doc     1.267
+8  Average citations per year per doc    0.3422
+9                          References         1
+10                     DOCUMENT TYPES          
+11                            article      1203
+12                  biographical-item         1
+13                         correction        23
+14                 editorial material       141
+15                             letter        20
+16                   meeting abstract       115
+17                          news item         7
+18                  proceedings paper         1
+19                             review       541
+20                  DOCUMENT CONTENTS          
+21                 Keywords Plus (ID)      2399
+22             Author's Keywords (DE)       589
+23                            AUTHORS          
+24                            Authors      6896
+25                 Author Appearances     12474
+26    Authors of single-authored docs       166
+27              AUTHORS COLLABORATION          
+28               Single-authored docs       204
+29               Documents per Author     0.298
+30                 Co-Authors per Doc      6.08
+31     International co-authorships %         0
+32                                             
+
+$AnnualProduction
+  Year    Articles
+1    2022      284
+2    2023      387
+3    2024      408
+4    2025      558
+5    2026      415
+
+$AnnualGrowthRate
+[1] 9.95
+
+$MostProdAuthors
+     Authors        Articles   Authors        Articles Fractionalized
+1  CARHART-HARRIS R       82 CARHART-HARRIS R                   11.44
+2  NUTT D                 56 KARGBO R                            8.82
+3  ERRITZOE D             54 NUTT D                              7.65
+4  ROSENBLAT J            45 ROSENBLAT J                         7.06
+5  LIECHTI M              36 RUCKER J                            6.78
+6  AARONSON S             32 ERRITZOE D                          6.48
+7  MCINTYRE R             31 AARONSON S                          5.91
+8  RUCKER J               30 LIECHTI M                           5.45
+9  HUSAIN M               29 YADEN D                             5.33
+10 DAVIS A                28 BARRETT F                           5.28
+11 KETTNER H              27 JONES G                             5.21
+12 NAYAK S                27 [ANONYMOUS]                         5.00
+13 ROSEMAN L              27 SABNIS R                            5.00
+14 YADEN D                27 YOUNG A                             4.99
+15 BARRETT F              26 WANG X                              4.94
+16 GOODWIN G              25 DAVIS A                             4.65
+17 SUPPES T               24 VILLIGER D                          4.50
+18 ZEIFMAN R              23 MCINTYRE R                          4.20
+19 HOLZE F                22 NAYAK S                             4.15
+20 PRELLER K              22 SUPPES T                            4.11
+21 YOUNG A                22 JOHNSON M                           4.05
+22 GARCIA-ROMEU A         20 GOODWIN G                           3.91
+23 GRIFFITHS R            20 HASLER G                            3.89
+24 JOHNSON M              20 GARCIA-ROMEU A                      3.83
+25 HENDRICKS P            19 EARLEYWINE M                        3.82
+
+$MostCitedPapers
+                              Paper                                       DOI  TC TCperYear   NTC
+1  SCHLAG A, 2022, J PSYCHOPHARMACOL         10.1177/02698811211069100        266     53.20 49.70
+2  BECKER A, 2022, CLIN PHARMACOL THER       10.1002/cpt.2487                 142     28.40 26.53
+3  SCHIMMEL N, 2022, PSYCHOPHARMACOLOGY      10.1007/s00213-021-06027-y       118     23.60 22.05
+4  LING S, 2022, CNS DRUGS                   10.1007/s40263-021-00877-y       110     22.00 20.55
+5  DAVIS A, 2022, J PSYCHOACT DRUGS          10.1080/02791072.2021.1971343     86     17.20 16.07
+6  VOLLENWEIDER F, 2022, PHARMACOPSYCHIATRY  10.1055/a-1721-2914               82     16.40 15.32
+7  TEIXEIRA P, 2022, J PSYCHOPHARMACOL       10.1177/02698811211008554         78     15.60 14.57
+8  GONDA X, 2023, CNS SPECTR                 10.1017/S1092852921000791         76     19.00 71.22
+9  VAMVAKOPOULOU I, 2023, NEUROPHARMACOLOGY  10.1016/j.neuropharm.2022.109294  75     18.75 70.28
+10 CORRIGAN K, 2022, IR J MED SCI            10.1007/s11845-021-02668-2        72     14.40 13.45
+11 KOZLOWSKA U, 2022, J NEUROCHEM            10.1111/jnc.15509                 67     13.40 12.52
+12 MARSCHALL J, 2022, J PSYCHOPHARMACOL      10.1177/02698811211050556         65     13.00 12.14
+13 LI N, 2022, J AFFECTIVE DISORD            10.1016/j.jad.2021.09.041         64     12.80 11.96
+14 PETRANKER R, 2022, J PSYCHOPHARMACOL      10.1177/0269881120953994          55     11.00 10.28
+15 MURRAY C, 2022, PSYCHOPHARMACOLOGY        10.1007/s00213-021-05991-9        52     10.40  9.72
+16 SAEGER H, 2022, J NEUROCHEM               10.1111/jnc.15544                 51     10.20  9.53
+17 SLOCUM S, 2022, J NEUROCHEM               10.1111/jnc.15540                 47      9.40  8.78
+18 LEGER R, 2022, J PSYCHOPHARMACOL          10.1177/02698811211044688         47      9.40  8.78
+19 BORKEL L, 2024, EXPERT REV CLIN PHARMACOL 10.1080/17512433.2023.2295997     40     13.33 43.17
+20 ROUAUD A, 2024, J PSYCHOPHARMACOL         10.1177/02698811231225609         38     12.67 41.02
+21 DOMSCHKE K, 2024, WORLD PSYCHIATRY        10.1002/wps.21177                 36     12.00 38.86
+22 LAKE S, 2024, INT J DRUG POLICY           10.1016/j.drugpo.2024.104507      35     11.67 37.78
+23 BONNIEUX J, 2023, J PSYCHOPHARMACOL       10.1177/02698811231179801         30      7.50 28.11
+24 KEELER J, 2024, EUR EATING DISORD REV     10.1002/erv.3039                  29      9.67 31.30
+25 PENN A, 2024, J HUM PSYCHOL               10.1177/00221678211011013         29      9.67 31.30
+
+$MostProdCountries
+          Country Articles    Freq SCP MCP MCP_Ratio
+1  USA                  62 0.31313  61   1    0.0161
+2  CANADA               23 0.11616  23   0    0.0000
+3  UNITED KINGDOM       13 0.06566  13   0    0.0000
+4  GERMANY              12 0.06061  12   0    0.0000
+5  SWITZERLAND          10 0.05051  10   0    0.0000
+6  AUSTRALIA             9 0.04545   9   0    0.0000
+7  CHINA                 8 0.04040   8   0    0.0000
+8  POLAND                8 0.04040   8   0    0.0000
+9  NETHERLANDS           5 0.02525   5   0    0.0000
+10 COLOMBIA              4 0.02020   4   0    0.0000
+11 IRAN                  4 0.02020   4   0    0.0000
+12 SPAIN                 4 0.02020   4   0    0.0000
+13 FRANCE                3 0.01515   3   0    0.0000
+14 ISRAEL                3 0.01515   3   0    0.0000
+15 ITALY                 3 0.01515   3   0    0.0000
+16 SOUTH AFRICA          3 0.01515   3   0    0.0000
+17 AUSTRIA               2 0.01010   2   0    0.0000
+18 BELGIUM               2 0.01010   2   0    0.0000
+19 BRAZIL                2 0.01010   2   0    0.0000
+20 CZECH REPUBLIC        2 0.01010   2   0    0.0000
+21 INDIA                 2 0.01010   2   0    0.0000
+22 JAPAN                 2 0.01010   2   0    0.0000
+23 PAKISTAN              2 0.01010   2   0    0.0000
+24 SWEDEN                2 0.01010   2   0    0.0000
+25 AFGHANISTAN           1 0.00505   1   0    0.0000
+
+$TCperCountries
+           Country      Total Citations Average Article Citations
+1  USA                              709                     11.44
+2  UNITED KINGDOM                   399                     30.69
+3  CANADA                           366                     15.91
+4  SWITZERLAND                      278                     27.80
+5  NETHERLANDS                      188                     37.60
+6  POLAND                            94                     11.75
+7  PORTUGAL                          78                     78.00
+8  CHINA                             74                      9.25
+9  IRELAND                           72                     72.00
+10 SPAIN                             61                     15.25
+11 AUSTRALIA                         42                      4.67
+12 DENMARK                           29                     29.00
+13 GERMANY                           29                      2.42
+14 SOUTH AFRICA                      28                      9.33
+15 ISRAEL                            17                      5.67
+16 IRAN                              13                      3.25
+17 ITALY                             11                      3.67
+18 FRANCE                            10                      3.33
+19 SWEDEN                             8                      4.00
+20 BELGIUM                            7                      3.50
+21 BRAZIL                             5                      2.50
+22 AFGHANISTAN                        4                      4.00
+23 CZECH REPUBLIC                     3                      1.50
+24 UKRAINE                            3                      3.00
+25 UNITED ARAB EMIRATES               3                      3.00
+
+$MostRelSources
+                                                 Sources        Articles
+1  JOURNAL OF PSYCHOPHARMACOLOGY                                     111
+2  FRONTIERS IN PSYCHIATRY                                            69
+3  NEUROPSYCHOPHARMACOLOGY                                            68
+4  JOURNAL OF PSYCHOACTIVE DRUGS                                      59
+5  JOURNAL OF PSYCHEDELIC STUDIES                                     43
+6  JOURNAL OF AFFECTIVE DISORDERS                                     40
+7  PSYCHEDELIC MEDICINE                                               39
+8  PSYCHOPHARMACOLOGY                                                 38
+9  SCIENTIFIC REPORTS                                                 31
+10 MOLECULAR PSYCHIATRY                                               30
+11 BIOLOGICAL PSYCHIATRY                                              24
+12 AMERICAN JOURNAL OF PSYCHIATRY                                     22
+13 INTERNATIONAL JOURNAL OF NEUROPSYCHOPHARMACOLOGY                   22
+14 NEUROPHARMACOLOGY                                                  22
+15 NEUROSCIENCE AND BIOBEHAVIORAL REVIEWS                             19
+16 PROGRESS IN NEURO-PSYCHOPHARMACOLOGY & BIOLOGICAL PSYCHIATRY       19
+17 PSYCHIATRY RESEARCH                                                19
+18 PSYCHOACTIVES                                                      19
+19 FRONTIERS IN PSYCHOLOGY                                            18
+20 NATURE                                                             18
+21 TRANSLATIONAL PSYCHIATRY                                           18
+22 ACS CHEMICAL NEUROSCIENCE                                          16
+23 JAMA PSYCHIATRY                                                    16
+24 FRONTIERS IN PHARMACOLOGY                                          15
+25 THERAPEUTIC ADVANCES IN PSYCHOPHARMACOLOGY                         15
+
+$MostRelKeywords
+        Author Keywords (DE)      Articles Keywords-Plus (ID)     Articles
+1  PSILOCYBIN                          115      PSILOCYBINE            250
+2  PSYCHEDELICS                         73      PSYCHEDELIC AGENT      210
+3  LSD                                  34      HUMAN                  188
+4  DEPRESSION                           30      DEPRESSION             135
+5  PSYCHEDELIC                          18      ARTICLE                129
+6  PSYCHOTHERAPY                        15      HUMANS                 116
+7  ANXIETY                              13      HALLUCINOGENS          112
+8  MDMA                                 12      ADULT                  101
+9  KETAMINE                             11      MALE                    94
+10 TREATMENT-RESISTANT DEPRESSION       11      PSILOCYBIN              92
+11 HALLUCINOGENS                        10      ANXIETY                 91
+12 MICRODOSING                          10      FEMALE                  87
+13 PSILOCIN                             10      LYSERGIDE               80
+14 MENTAL HEALTH                         9      PSYCHOTHERAPY           66
+15 PSYCHIATRY                            9      REVIEW                  63
+16 AYAHUASCA                             7      MENTAL DISEASE          54
+17 MESCALINE                             7      MENTAL HEALTH           51
+18 PSYCHEDELIC-ASSISTED THERAPY          7      KETAMINE                47
+19 SURVEY                                7      MAJOR DEPRESSION        45
+20 NEUROPLASTICITY                       6      DRUG THERAPY            40
+21 LYSERGIC ACID DIETHYLAMIDE            5      ANXIETY DISORDER        39
+22 MAJOR DEPRESSIVE DISORDER             5      DRUG SAFETY             39
+23 MOOD DISORDERS                        5      YOUNG ADULT             39
+24 SEROTONIN                             5      DRUG EFFECT             37
+25 SYSTEMATIC REVIEW                     5      MIDDLE AGED             37
+

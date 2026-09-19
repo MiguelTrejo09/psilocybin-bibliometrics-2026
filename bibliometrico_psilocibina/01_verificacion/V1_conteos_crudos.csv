@@ -1,0 +1,5 @@
+"source","n_R","n_esperado","coincide"
+"OVID",968,968,TRUE
+"PUBMED",1033,1034,FALSE
+"SCOPUS",1045,1045,TRUE
+"WOS",1835,1835,TRUE

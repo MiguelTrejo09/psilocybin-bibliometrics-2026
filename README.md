@@ -62,6 +62,11 @@ When duplicate records are merged, source-specific fields from all matching
 records are preserved. The current export contains 2,130 unique references
 from 3,838 input records.
 
+Each BibTeX entry also contains the following standardized fields in the
+requested order: `AU`, `TI`, `AB`, `PY`, `SO`, `DT`, `DE`, `ID`, `C1`, `RP`,
+`CR`, `TC`, `DI`, and `UT`. Fields unavailable in all matching exports are
+written as empty fields (`{}`), rather than being omitted.
+
 ### Running on Windows without changing the PowerShell execution policy
 
 `scripts/run_deduplication.bat` and `scripts/run_replication.bat` invoke the

@@ -1,6 +1,15 @@
 # Bibliometric analysis body for the psilocybin corpus
 # Bateria bibliometrix B01-B22 sobre un archivo .bib integrado y un CSV ya deduplicado
-# La deduplicacion se realiza externamente con un script en Python
+#
+# Orden de ejecucion del pipeline:
+#   1. scripts/01_deduplication_pipeline.py   (raw/bibliom -> data/corpus_unique_tridatabase.csv)
+#   2. scripts/03_integrate_references_bibtex.py (raw/bibliom -> data/references_integrated.bib)
+#   3. scripts/02_bibliometrix_replication.R  (este script; data/ -> results/)
+#
+# Los tags del .bib se generan en minusculas (authors, title, source, ...) y
+# se comparan aqui tambien en minusculas (ver field_name <- tolower(...) en
+# read_bib_custom) para que ambos scripts coincidan sin importar el casing
+# original de los exports de WoS/Scopus/PubMed.
 
 suppressPackageStartupMessages({
   paquetes <- c("bibliometrix", "dplyr", "ggplot2", "tidyr")
@@ -33,22 +42,42 @@ seleccionar_carpeta <- function(mensaje, default = getwd()) {
 args <- commandArgs(trailingOnly = TRUE)
 parse_flag_multi <- function(flag, args) { i <- which(args == flag); if (length(i) == 0) return(character(0)); vals <- character(0); j <- i + 1; while (j <= length(args) && !startsWith(args[j], "--")) { vals <- c(vals, args[j]); j <- j + 1 }; vals }
 parse_flag_one <- function(flag, args, default = NA_character_) { v <- parse_flag_multi(flag, args); if (length(v) == 0) default else v[1] }
-repo_root <- "."
+
+# Localiza la carpeta del script de forma robusta (Rscript, RStudio o fuente
+# interactiva), para que las rutas por defecto (raw/, data/, results/) no
+# dependan del directorio de trabajo desde el que se invoque el script.
+obtener_dir_script <- function() {
+  args_completos <- commandArgs(trailingOnly = FALSE)
+  patron <- "--file="
+  ruta <- sub(patron, "", args_completos[grep(patron, args_completos)])
+  if (length(ruta) > 0 && nzchar(ruta[1])) return(dirname(normalizePath(ruta[1])))
+  if (requireNamespace("rstudioapi", quietly = TRUE) && rstudioapi::isAvailable()) {
+    ctx <- tryCatch(rstudioapi::getActiveDocumentContext(), error = function(e) NULL)
+    if (!is.null(ctx) && nzchar(ctx$path)) return(dirname(ctx$path))
+  }
+  getwd()
+}
+SCRIPT_DIR <- obtener_dir_script()
+REPO_ROOT <- normalizePath(file.path(SCRIPT_DIR, ".."), mustWork = FALSE)
+DIR_RAW <- file.path(REPO_ROOT, "raw", "bibliom")
+DIR_DATA <- file.path(REPO_ROOT, "data")
+DIR_RESULTS <- file.path(REPO_ROOT, "results")
+
 interactivo <- length(args) == 0 && interactive()
 if (interactivo) {
-  CARPETA_DESTINO <- seleccionar_carpeta("Carpeta donde se guardaran los resultados", getwd())
+  CARPETA_DESTINO <- seleccionar_carpeta("Carpeta donde se guardaran los resultados", DIR_RESULTS)
   bib_path <- seleccionar_archivos("Archivo .bib integrado (BibTeX)", multi = FALSE)
   dedup_path <- seleccionar_archivos("CSV ya deduplicado (corpus_unique_*.csv)", multi = FALSE)
   ANIO_MIN <- 2022L; ANIO_MAX <- 2026L
 } else {
-  CARPETA_DESTINO <- parse_flag_one("--out", args, repo_root)
+  CARPETA_DESTINO <- parse_flag_one("--out", args, DIR_RESULTS)
   bib_path <- parse_flag_one("--bib", args)
   dedup_path <- parse_flag_one("--dedup", args)
   ventana <- parse_flag_multi("--ventana", args)
   ANIO_MIN <- if (length(ventana) >= 1) as.integer(ventana[1]) else 2022L
   ANIO_MAX <- if (length(ventana) >= 2) as.integer(ventana[2]) else 2026L
-  if (is.na(bib_path)) bib_path <- file.path(repo_root, "..", "data", "references_integrated.bib")
-  if (is.na(dedup_path)) dedup_path <- file.path(repo_root, "..", "data", "corpus_unique_tridatabase.csv")
+  if (is.na(bib_path)) bib_path <- file.path(DIR_DATA, "references_integrated.bib")
+  if (is.na(dedup_path)) dedup_path <- file.path(DIR_DATA, "corpus_unique_tridatabase.csv")
 }
 DIR_VERIF <- file.path(CARPETA_DESTINO, "01_verificacion"); DIR_TABLAS <- file.path(CARPETA_DESTINO, "02_tablas"); DIR_FIGURAS <- file.path(CARPETA_DESTINO, "03_figuras"); DIR_LOG <- file.path(CARPETA_DESTINO, "04_registro")
 invisible(lapply(list(DIR_VERIF, DIR_TABLAS, DIR_FIGURAS, DIR_LOG), dir.create, recursive = TRUE, showWarnings = FALSE))

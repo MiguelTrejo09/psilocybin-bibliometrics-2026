@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 """Integrate RIS and CSV exports into one deduplicated BibTeX file.
 
+Run this script second, after 01_deduplication_pipeline.py and before
+02_bibliometrix_replication.R.
+
 Besides normalized BibTeX fields, only the requested standardized tags are
-retained.
+retained. All standardized tag names are written in lowercase (see
+STANDARD_TAGS) so that 02_bibliometrix_replication.R can match them
+case-insensitively regardless of the casing used in the raw exports.
 """
 
+import argparse
 import csv
 import hashlib
 import re
@@ -16,7 +22,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "raw"
-OUTPUT = ROOT / "data" / "references_integrated.bib"
+RAW_DIR = RAW / "bibliom"
+DATA_DIR = ROOT / "data"
+DEFAULT_WOS = [RAW_DIR / "savedrecs (1), savedrecs (2) text.txt"]
+DEFAULT_SCOPUS = RAW_DIR / "scopus.csv"
+DEFAULT_PUBMED = RAW_DIR / "pubmed.csv"
+OUTPUT = DATA_DIR / "references_integrated.bib"
 csv.field_size_limit(sys.maxsize)
 
 
@@ -205,7 +216,7 @@ def parse_ris(path, source):
             CR=join_values(record, "CR"),
             TC=first(record, "TC"),
             DI=norm_doi(first(record, "DO", "DI")),
-            UT=first(record, "UT"),
+            UT=first(record, "UT", "AN"),
         )
         output.append(
             {
@@ -466,29 +477,45 @@ def to_bibtex(record, used):
     return "\n".join(lines)
 
 
-def main():
-    records = []
-    records.extend(parse_ris(RAW / "savedrecs (1).ris", "Web of Science"))
-    records.extend(parse_ris(RAW / "savedrecs (2).ris", "Web of Science"))
-    records.extend(
-        parse_scopus(
-            RAW
-            / "export_d288e58d-73a0-4753-bd55-252bb1b3bf8a_2026-09-06T035102.817750959.csv"
-        )
+def build_arg_parser():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--wos",
+        nargs="+",
+        default=[str(p) for p in DEFAULT_WOS],
+        help="One or more WoS RIS export paths (parsed and merged).",
     )
-    records.extend(parse_pubmed(RAW / "pubmed.csv-psilocybTi-set.csv"))
+    parser.add_argument("--scopus", default=str(DEFAULT_SCOPUS), help="Scopus CSV export path.")
+    parser.add_argument("--pubmed", default=str(DEFAULT_PUBMED), help="PubMed CSV export path.")
+    parser.add_argument(
+        "--out",
+        default=str(OUTPUT),
+        help="Output path for the integrated .bib file (default: data/references_integrated.bib).",
+    )
+    return parser
+
+
+def main(argv=None):
+    args = build_arg_parser().parse_args(argv)
+
+    records = []
+    for wos_path in args.wos:
+        records.extend(parse_ris(Path(wos_path), "Web of Science"))
+    records.extend(parse_scopus(Path(args.scopus)))
+    records.extend(parse_pubmed(Path(args.pubmed)))
     integrated = merge_records(records)
     used = set()
-    OUTPUT.parent.mkdir(exist_ok=True)
-    OUTPUT.write_text(
-        "% Generated from the four raw exports by scripts/03_integrate_references_bibtex.py\n"
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(
+        "% Generated from the raw exports by scripts/03_integrate_references_bibtex.py\n"
         + "\n\n".join(to_bibtex(record, used) for record in integrated)
         + "\n",
         encoding="utf-8",
     )
     print(
         f"Input records: {len(records)} | Unique references: {len(integrated)} | "
-        f"Output: {OUTPUT}"
+        f"Output: {out_path}"
     )
 
 

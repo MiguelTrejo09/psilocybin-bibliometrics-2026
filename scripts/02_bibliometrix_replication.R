@@ -9,7 +9,7 @@ suppressPackageStartupMessages({
   invisible(lapply(paquetes, library, character.only = TRUE))
 })
 
-RETRACTED <- tolower(c("10.1177/02698811241234247", "10.3389/fnins.2023.1168911"))
+RETRACTED <(c("10.1177/02698811241234247", "10.3389/fnins.2023.1168911"))
 normalize_doi <- function(x) { x <- trimws(as.character(x)); x <- tolower(x); x <- sub("^https?://(dx\\.)?doi\\.org/", "", x); x <- gsub("[[:space:]]+", "", x); x <- gsub("[;,.]+$", "", x); x[!nzchar(x) | x == "na"] <- NA_character_; x }
 normalize_title <- function(x) { x <- trimws(as.character(x)); x <- iconv(x, from = "UTF-8", to = "ASCII//TRANSLIT", sub = ""); x <- tolower(x); x <- gsub("[^a-z0-9]", "", x); x[!nzchar(x)] <- NA_character_; x }
 
@@ -108,7 +108,7 @@ read_bib_custom <- function(path) {
     while (pos <= n) {
       m <- regexpr("([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*", text, perl = TRUE)
       if (m == -1) break
-      field_name <- tolower(regmatches(text, m))
+      field_name <- tolower(sub("\\s*=\\s*$", "", regmatches(text, m)))
       text <- substring(text, m + attr(m, "match.length"))
       n <- nchar(text)
       if (n == 0) break

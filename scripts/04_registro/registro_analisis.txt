@@ -1,0 +1,19 @@
+Corrida: 2026-09-21 09:19:07 | Salidas: .
+Ventana: 2022-2026
+Bib: ../data/references_integrated.bib | Dedup CSV: ../data/corpus_unique_tridatabase.csv
+V1 total corpus deduplicado: 2100
+V2 retractados: 1
+Fuera de ventana: 0
+V3 corpus unico (ya deduplicado por Python): 2100
+OK: figura F1
+OK: lectura .bib
+.bib leido: 2124 registros
+[bib] DECLARADO: faltan -> TC (citas), CR (referencias citadas), C1 (afiliaciones), DE (keywords de autor)
+Corpus .bib en ventana: 0 registros
+[bib] corpus 2022-2026: 0 registros
+[bib] DECLARADO 7.1: faltan AU, TI, SO, PY; B00, B01, B03, B04, B05, B05b, B06 y B21 omitidos
+[bib] DECLARADO 7.2: sin TC (conteo de citas); B02, B03b, B05c y B07 omitidos
+[bib] DECLARADO 7.3: sin CR (referencias citadas); B08, B14, B15 y B16 omitidos
+[bib] DECLARADO 7.5: sin C1 (afiliaciones); B17, B17b, B18, B19 y B20 omitidos
+[bib] DECLARADO 7.4: sin DE, AB ni TI validos; B09, B09b, B09c, B10, B11, B12, B12b, B13 y B22 omitidos
+FIN. Todo en .; detalle en 04_registro.

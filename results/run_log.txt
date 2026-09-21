@@ -202,3 +202,18 @@ DECLARADO, fallo en 'bib B14 co-citacion referencias': memory exhausted
 
 Database not compatible with direct citation analysis
 DECLARADO, fallo en 'bib B15 historiografia': objeto 'results' no encontrado
+OK: bib B16 RPYS 
+DECLARADO, fallo en 'bib B09 keywords/terminos': Problem while converting geom to grob.
+ℹ Error occurred in the 1st layer.
+Caused by error in `coords$xmax - coords$xmin`:
+! argumento no-numérico para operador binario
+DECLARADO, fallo en 'bib B10 temas tendencia': los argumentos implican un número diferente de filas: 6321, 0
+DECLARADO, fallo en 'bib B11 red coocurrencia': los argumentos implican un número diferente de filas: 35105, 0
+DECLARADO, fallo en 'bib B12 mapa tematico': los argumentos implican un número diferente de filas: 6321, 0
+DECLARADO, fallo en 'bib B12b evolucion tematica': los argumentos implican un número diferente de filas: 3170, 0
+DECLARADO, fallo en 'bib B13 MCA': los argumentos implican un número diferente de filas: 6321, 0
+DECLARADO, fallo en 'bib B17 paises SCP/MCP': Problem while computing aesthetics.
+ℹ Error occurred in the 1st layer.
+Caused by error:
+! objeto 'Articles' no encontrado
+OK: bib B17b citas por pais 

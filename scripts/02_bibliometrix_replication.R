@@ -234,17 +234,32 @@ corpora <- list(bib = M_bib)
 corpora <- corpora[!sapply(corpora, is.null)]
 
 # ---------------------------------------------------------------------------
-# Bateria B01-B22 (sin cambios)
+# Bateria B01-B22 con guardas por campo (7.1-7.5)
 # ---------------------------------------------------------------------------
 correr_bateria <- function(M, etiqueta, dir_tablas, dir_figuras, reg) {
   dir.create(dir_tablas, recursive = TRUE, showWarnings = FALSE); dir.create(dir_figuras, recursive = TRUE, showWarnings = FALSE)
   reg$nota(sprintf("[%s] corpus %d-%d: %d registros", etiqueta, ANIO_MIN, ANIO_MAX, nrow(M)))
   tiene <- function(campo) campo %in% names(M) && any(!is.na(M[[campo]]) & nzchar(as.character(M[[campo]])))
-  if (!tiene("TC")) reg$nota(sprintf("[%s] DECLARADO: sin TC", etiqueta))
-  if (!tiene("CR")) reg$nota(sprintf("[%s] DECLARADO: sin CR", etiqueta))
-  if (!tiene("C1")) reg$nota(sprintf("[%s] DECLARADO: sin C1", etiqueta))
 
-  # FCON: seleccion dinamica del campo conceptual (DE -> AB -> TI)
+  # --- Banderas de disponibilidad por campo ---
+  au_ok <- tiene("AU"); ti_ok <- tiene("TI"); so_ok <- tiene("SO"); py_ok <- tiene("PY")
+  tc_ok <- tiene("TC"); cr_ok <- tiene("CR"); c1_ok <- tiene("C1")
+  base_ok <- au_ok && ti_ok && so_ok && py_ok
+
+  # --- 7.1 Declaracion si faltan campos base (AU, TI, SO, PY) ---
+  if (!base_ok) {
+    faltan_base <- c(if (!au_ok) "AU", if (!ti_ok) "TI", if (!so_ok) "SO", if (!py_ok) "PY")
+    reg$nota(sprintf("[%s] DECLARADO 7.1: faltan %s; B00, B01, B03, B04, B05, B05b, B06 y B21 omitidos",
+                     etiqueta, paste(faltan_base, collapse = ", ")))
+  }
+  # --- 7.2 Declaracion si faltan citas (TC) ---
+  if (!tc_ok) reg$nota(sprintf("[%s] DECLARADO 7.2: sin TC (conteo de citas); B02, B03b, B05c y B07 omitidos", etiqueta))
+  # --- 7.3 Declaracion si faltan referencias citadas (CR) ---
+  if (!cr_ok) reg$nota(sprintf("[%s] DECLARADO 7.3: sin CR (referencias citadas); B08, B14, B15 y B16 omitidos", etiqueta))
+  # --- 7.5 Declaracion si faltan afiliaciones (C1) ---
+  if (!c1_ok) reg$nota(sprintf("[%s] DECLARADO 7.5: sin C1 (afiliaciones); B17, B17b, B18, B19 y B20 omitidos", etiqueta))
+
+  # --- 7.4 FCON: seleccion dinamica del campo conceptual (DE -> AB -> TI) ---
   Mc <- M; fcon_campo <- "DE"; fcon_origen <- "DE (keywords de autor)"; fcon_minfreq <- 5
   if (!tiene("DE")) {
     fcon_result <- tryCatch({
@@ -264,32 +279,54 @@ correr_bateria <- function(M, etiqueta, dir_tablas, dir_figuras, reg) {
     }, error = function(e) { reg$nota(sprintf("[%s] FCON fallo: %s", etiqueta, conditionMessage(e))); NULL })
     if (!is.null(fcon_result)) {
       Mc <- fcon_result$Mc; fcon_origen <- fcon_result$origen; fcon_minfreq <- fcon_result$minfreq
-      reg$nota(sprintf("[%s] FCON: DE ausente; usa %s (minfreq=%d)", etiqueta, fcon_origen, fcon_minfreq))
+      reg$nota(sprintf("[%s] FCON: DE ausente; usa %s (minfreq=%d). Debe declararse en metodos.", etiqueta, fcon_origen, fcon_minfreq))
     } else {
       fcon_campo <- NULL
-      reg$nota(sprintf("[%s] DECLARADO: sin DE, AB ni TI validos; analisis conceptual omitido", etiqueta))
+      reg$nota(sprintf("[%s] DECLARADO 7.4: sin DE, AB ni TI validos; B09, B09b, B09c, B10, B11, B12, B12b, B13 y B22 omitidos", etiqueta))
     }
   }
 
-  resultados <- NULL
-  reg$paso(paste(etiqueta, "biblioAnalysis"), function() { resultados <<- biblioAnalysis(M, sep = ";"); S <- summary(resultados, k = 25, pause = FALSE); capture.output(S, file = file.path(dir_tablas, "B00_resumen.txt")); write.csv(S$MainInformationDF, file.path(dir_tablas, "B01_informacion_principal.csv"), row.names = FALSE); assign(paste0("S_", etiqueta), S, envir = .GlobalEnv) })
-  S <- get0(paste0("S_", etiqueta), envir = .GlobalEnv)
-  if (tiene("TC")) reg$paso(paste(etiqueta, "citacion anual"), function() { anual <- M %>% dplyr::filter(!is.na(PY)) %>% dplyr::group_by(PY) %>% dplyr::summarise(Documents = dplyr::n(), MeanTC = round(mean(TC, na.rm = TRUE), 2), .groups = "drop"); write.csv(anual, file.path(dir_tablas, "B02_citacion_anual.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B02_citacion_media_anual.png"), ggplot2::ggplot(anual, ggplot2::aes(PY, MeanTC)) + ggplot2::geom_col() + ggplot2::labs(x = "Ano", y = "Citas promedio"), width = 7, height = 5, dpi = 300) })
-  if (!is.null(S)) {
-    reg$paso(paste(etiqueta, "Bradford"), function() { br <- bradford(M); write.csv(br$table, file.path(dir_tablas, "B04_bradford_zonas.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B04_bradford.png"), br$graph, width = 8, height = 6, dpi = 300); write.csv(S$MostRelSources, file.path(dir_tablas, "B03_top_fuentes.csv"), row.names = FALSE) })
-    reg$paso(paste(etiqueta, "top fuentes figura"), function() { tf <- head(S$MostRelSources, 20); ggplot2::ggsave(file.path(dir_figuras, "B03_top_fuentes.png"), ggplot2::ggplot(tf, ggplot2::aes(Articles, reorder(Sources, Articles))) + ggplot2::geom_col() + ggplot2::labs(x = "Documentos", y = NULL), width = 9, height = 7, dpi = 300) })
-    reg$paso(paste(etiqueta, "h-index fuentes"), function() { hi <- Hindex(M, field = "source", sep = ";"); write.csv(hi$H, file.path(dir_tablas, "B03b_hindex_fuentes.csv"), row.names = FALSE) })
-    reg$paso(paste(etiqueta, "autores top+Lotka"), function() { write.csv(S$MostProdAuthors, file.path(dir_tablas, "B05_top_autores.csv"), row.names = FALSE); ta <- head(S$MostProdAuthors, 20); ggplot2::ggsave(file.path(dir_figuras, "B05_top_autores.png"), ggplot2::ggplot(ta, ggplot2::aes(Articles, reorder(Authors, Articles))) + ggplot2::geom_col() + ggplot2::labs(x = "Documentos", y = NULL), width = 8, height = 7, dpi = 300); lo <- lotka(resultados); write.csv(lo$AuthorProd, file.path(dir_tablas, "B05b_lotka.csv"), row.names = FALSE) })
-    reg$paso(paste(etiqueta, "autores en el tiempo"), function() { apo <- authorProdOverTime(M, k = 15, graph = FALSE); write.csv(apo$dfAU, file.path(dir_tablas, "B06_autores_en_el_tiempo.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B06_autores_en_el_tiempo.png"), apo$graph, width = 9, height = 7, dpi = 300) })
+  # --- 7.1 B00/B01: resumen general (siempre con AU, TI, SO, PY) ---
+  resultados <- NULL; S <- NULL
+  if (base_ok) {
+    reg$paso(paste(etiqueta, "biblioAnalysis B00/B01"), function() {
+      resultados <<- biblioAnalysis(M, sep = ";")
+      S <- summary(resultados, k = 25, pause = FALSE)
+      capture.output(S, file = file.path(dir_tablas, "B00_resumen.txt"))
+      write.csv(S$MainInformationDF, file.path(dir_tablas, "B01_informacion_principal.csv"), row.names = FALSE)
+      assign(paste0("S_", etiqueta), S, envir = .GlobalEnv)
+    })
+    S <- get0(paste0("S_", etiqueta), envir = .GlobalEnv)
   }
-  if (tiene("TC")) reg$paso(paste(etiqueta, "mas citados global"), function() write.csv(S$MostCitedPapers, file.path(dir_tablas, "B07_mas_citados_global.csv"), row.names = FALSE))
-  if (tiene("CR")) {
-    reg$paso(paste(etiqueta, "mas citados local"), function() { lc <- localCitations(M, sep = ";"); write.csv(head(lc$Papers, 25), file.path(dir_tablas, "B08_mas_citados_local.csv"), row.names = FALSE) })
-    reg$paso(paste(etiqueta, "co-citacion"), function() { NetCR <- biblioNetwork(M, analysis = "co-citation", network = "references", sep = ";"); png(file.path(dir_figuras, "B14_cocitacion_referencias.png"), 2400, 2400, res = 300); on.exit(dev.off(), add = TRUE); networkPlot(NetCR, n = 30, Title = paste(etiqueta, "- co-citation"), type = "fruchterman", labelsize = 0.7) })
-    reg$paso(paste(etiqueta, "historiografia"), function() { h <- histNetwork(M, sep = ";"); png(file.path(dir_figuras, "B15_historiografia.png"), 2400, 1600, res = 300); on.exit(dev.off(), add = TRUE); histPlot(h, n = 20, label = TRUE) })
-    reg$paso(paste(etiqueta, "RPYS"), function() { rp <- rpys(M, sep = ";", graph = FALSE); write.csv(rp$rpysTable, file.path(dir_tablas, "B16_rpys.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B16_rpys.png"), rp$spectroscopy, width = 9, height = 6, dpi = 300) })
+
+  # --- 7.2 B02: citacion media anual (TC) ---
+  if (tc_ok) reg$paso(paste(etiqueta, "B02 citacion anual"), function() { anual <- M %>% dplyr::filter(!is.na(PY)) %>% dplyr::group_by(PY) %>% dplyr::summarise(Documents = dplyr::n(), MeanTC = round(mean(TC, na.rm = TRUE), 2), .groups = "drop"); write.csv(anual, file.path(dir_tablas, "B02_citacion_anual.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B02_citacion_media_anual.png"), ggplot2::ggplot(anual, ggplot2::aes(PY, MeanTC)) + ggplot2::geom_col() + ggplot2::labs(x = "Ano", y = "Citas promedio"), width = 7, height = 5, dpi = 300) })
+
+  # --- 7.1 B03, B04, B05, B05b, B06: revistas, Bradford, autores, Lotka, produccion temporal ---
+  if (base_ok && !is.null(S)) {
+    reg$paso(paste(etiqueta, "B03/B04 Bradford + top fuentes"), function() { br <- bradford(M); write.csv(br$table, file.path(dir_tablas, "B04_bradford_zonas.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B04_bradford.png"), br$graph, width = 8, height = 6, dpi = 300); write.csv(S$MostRelSources, file.path(dir_tablas, "B03_top_fuentes.csv"), row.names = FALSE) })
+    reg$paso(paste(etiqueta, "B03 top fuentes figura"), function() { tf <- head(S$MostRelSources, 20); ggplot2::ggsave(file.path(dir_figuras, "B03_top_fuentes.png"), ggplot2::ggplot(tf, ggplot2::aes(Articles, reorder(Sources, Articles))) + ggplot2::geom_col() + ggplot2::labs(x = "Documentos", y = NULL), width = 9, height = 7, dpi = 300) })
+    reg$paso(paste(etiqueta, "B05/B05b autores top + Lotka"), function() { write.csv(S$MostProdAuthors, file.path(dir_tablas, "B05_top_autores.csv"), row.names = FALSE); ta <- head(S$MostProdAuthors, 20); ggplot2::ggsave(file.path(dir_figuras, "B05_top_autores.png"), ggplot2::ggplot(ta, ggplot2::aes(Articles, reorder(Authors, Articles))) + ggplot2::geom_col() + ggplot2::labs(x = "Documentos", y = NULL), width = 8, height = 7, dpi = 300); lo <- lotka(resultados); write.csv(lo$AuthorProd, file.path(dir_tablas, "B05b_lotka.csv"), row.names = FALSE) })
+    reg$paso(paste(etiqueta, "B06 autores en el tiempo"), function() { apo <- authorProdOverTime(M, k = 15, graph = FALSE); write.csv(apo$dfAU, file.path(dir_tablas, "B06_autores_en_el_tiempo.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B06_autores_en_el_tiempo.png"), apo$graph, width = 9, height = 7, dpi = 300) })
   }
-  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "keywords/terminos"), function() {
+
+  # --- 7.2 B03b: h-index de revistas (TC) ---
+  if (tc_ok && base_ok && !is.null(S)) reg$paso(paste(etiqueta, "B03b h-index fuentes"), function() { hi <- Hindex(M, field = "source", sep = ";"); write.csv(hi$H, file.path(dir_tablas, "B03b_hindex_fuentes.csv"), row.names = FALSE) })
+  # --- 7.2 B05c: h-index de autores (TC) ---
+  if (tc_ok && base_ok && !is.null(S)) reg$paso(paste(etiqueta, "B05c h-index autores"), function() { hi_au <- Hindex(M, field = "author", sep = ";"); write.csv(hi_au$H, file.path(dir_tablas, "B05c_hindex_autores.csv"), row.names = FALSE) })
+  # --- 7.2 B07: documentos mas citados (TC) ---
+  if (tc_ok && !is.null(S)) reg$paso(paste(etiqueta, "B07 mas citados global"), function() write.csv(S$MostCitedPapers, file.path(dir_tablas, "B07_mas_citados_global.csv"), row.names = FALSE))
+
+  # --- 7.3 B08, B14, B15, B16: citacion local, co-citacion, historiografia, RPYS (CR) ---
+  if (cr_ok) {
+    reg$paso(paste(etiqueta, "B08 mas citados local"), function() { lc <- localCitations(M, sep = ";"); write.csv(head(lc$Papers, 25), file.path(dir_tablas, "B08_mas_citados_local.csv"), row.names = FALSE) })
+    reg$paso(paste(etiqueta, "B14 co-citacion referencias"), function() { NetCR <- biblioNetwork(M, analysis = "co-citation", network = "references", sep = ";"); png(file.path(dir_figuras, "B14_cocitacion_referencias.png"), 2400, 2400, res = 300); on.exit(dev.off(), add = TRUE); networkPlot(NetCR, n = 30, Title = paste(etiqueta, "- co-citation"), type = "fruchterman", labelsize = 0.7) })
+    reg$paso(paste(etiqueta, "B15 historiografia"), function() { h <- histNetwork(M, sep = ";"); png(file.path(dir_figuras, "B15_historiografia.png"), 2400, 1600, res = 300); on.exit(dev.off(), add = TRUE); histPlot(h, n = 20, label = TRUE) })
+    reg$paso(paste(etiqueta, "B16 RPYS"), function() { rp <- rpys(M, sep = ";", graph = FALSE); write.csv(rp$rpysTable, file.path(dir_tablas, "B16_rpys.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B16_rpys.png"), rp$spectroscopy, width = 9, height = 6, dpi = 300) })
+  }
+
+  # --- 7.4 B09, B09b, B09c, B10, B11, B12, B12b, B13, B22: analisis conceptual (FCON) ---
+  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "B09 keywords/terminos"), function() {
     if (tiene("DE")) {
       write.csv(S$MostRelKeywords[, 1:2], file.path(dir_tablas, "B09_top_keywords.csv"), row.names = FALSE)
       tk <- head(S$MostRelKeywords[, 1:2], 20); names(tk) <- c("Keyword", "Articles")
@@ -308,19 +345,26 @@ correr_bateria <- function(M, etiqueta, dir_tablas, dir_figuras, reg) {
       write.csv(head(tt[!toupper(tt$term) %in% GENERICOS, ], 20), file.path(dir_tablas, "B09b_top_terminos_sin_genericos.csv"), row.names = FALSE)
     }
   })
-  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "temas tendencia"), function() { ft <- fieldByYear(Mc, field = fcon_campo, timespan = c(ANIO_MIN, ANIO_MAX), min.freq = 3, n.items = 5, graph = FALSE); write.csv(ft$df, file.path(dir_tablas, "B10_temas_tendencia.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B10_temas_tendencia.png"), ft$graph, width = 9, height = 6, dpi = 300) })
-  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "red coocurrencia"), function() { Net <- biblioNetwork(Mc, analysis = "co-occurrences", network = "keywords", sep = ";"); png(file.path(dir_figuras, "B11_coocurrencia.png"), 2400, 2400, res = 300); on.exit(dev.off(), add = TRUE); networkPlot(Net, n = 50, Title = paste(etiqueta, "- co-occurrence"), type = "fruchterman", remove.isolates = TRUE, labelsize = 0.7, edges.min = 3) })
-  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "mapa tematico"), function() { Map <- thematicMap(Mc, field = fcon_campo, n = 250, minfreq = fcon_minfreq, stemming = FALSE, size = 0.5, repel = TRUE); write.csv(Map$words, file.path(dir_tablas, "B12_clusters_tematicos.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B12_mapa_tematico.png"), Map$map, width = 9, height = 7, dpi = 300) })
-  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "evolucion tematica"), function() { corte <- as.integer(round((ANIO_MIN + ANIO_MAX) / 2)); te <- thematicEvolution(Mc, field = fcon_campo, years = corte, n = 100, minFreq = 3); png(file.path(dir_figuras, "B12b_evolucion_tematica.png"), 2400, 1400, res = 300); on.exit(dev.off(), add = TRUE); plotThematicEvolution(te$Nodes, te$Edges) })
-  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "MCA"), function() { cs <- conceptualStructure(Mc, method = "MCA", field = fcon_campo, minDegree = fcon_minfreq, clust = 5, graph = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B13_MCA_terminos.png"), cs$graph_terms, width = 9, height = 7, dpi = 300); ggplot2::ggsave(file.path(dir_figuras, "B13b_MCA_dendrograma.png"), cs$graph_dendrogram, width = 9, height = 7, dpi = 300) })
-  if (tiene("C1")) {
-    reg$paso(paste(etiqueta, "paises"), function() { write.csv(S$MostProdCountries, file.path(dir_tablas, "B17_paises_SCP_MCP.csv"), row.names = FALSE); write.csv(S$TCperCountries, file.path(dir_tablas, "B17b_paises_citas.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B17_paises.png"), ggplot2::ggplot(head(S$MostProdCountries, 20), ggplot2::aes(Articles, reorder(trimws(Country), Articles))) + ggplot2::geom_col() + ggplot2::labs(x = "Documentos", y = NULL), width = 8, height = 7, dpi = 300) })
-    reg$paso(paste(etiqueta, "afiliaciones"), function() { M2 <- metaTagExtraction(M, Field = "AU_UN", sep = ";"); afi <- sort(table(unlist(strsplit(M2$AU_UN[!is.na(M2$AU_UN)], ";"))), decreasing = TRUE); write.csv(data.frame(afiliacion = names(afi), n = as.integer(afi))[1:min(20, length(afi)), ], file.path(dir_tablas, "B18_top_afiliaciones.csv"), row.names = FALSE) })
-    reg$paso(paste(etiqueta, "colaboracion paises"), function() { M3 <- metaTagExtraction(M, Field = "AU_CO", sep = ";"); NetCo <- biblioNetwork(M3, analysis = "collaboration", network = "countries", sep = ";"); png(file.path(dir_figuras, "B19_colaboracion_paises.png"), 2400, 2400, res = 300); on.exit(dev.off(), add = TRUE); networkPlot(NetCo, n = 30, Title = paste(etiqueta, "- country collaboration"), type = "circle", labelsize = 0.8) })
-    reg$paso(paste(etiqueta, "colaboracion instituciones"), function() { NetUni <- biblioNetwork(M, analysis = "collaboration", network = "universities", sep = ";"); png(file.path(dir_figuras, "B20_colaboracion_instituciones.png"), 2400, 2400, res = 300); on.exit(dev.off(), add = TRUE); networkPlot(NetUni, n = 30, Title = paste(etiqueta, "- institution collaboration"), type = "fruchterman", labelsize = 0.7) })
+  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "B10 temas tendencia"), function() { ft <- fieldByYear(Mc, field = fcon_campo, timespan = c(ANIO_MIN, ANIO_MAX), min.freq = 3, n.items = 5, graph = FALSE); write.csv(ft$df, file.path(dir_tablas, "B10_temas_tendencia.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B10_temas_tendencia.png"), ft$graph, width = 9, height = 6, dpi = 300) })
+  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "B11 red coocurrencia"), function() { Net <- biblioNetwork(Mc, analysis = "co-occurrences", network = "keywords", sep = ";"); png(file.path(dir_figuras, "B11_coocurrencia.png"), 2400, 2400, res = 300); on.exit(dev.off(), add = TRUE); networkPlot(Net, n = 50, Title = paste(etiqueta, "- co-occurrence"), type = "fruchterman", remove.isolates = TRUE, labelsize = 0.7, edges.min = 3) })
+  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "B12 mapa tematico"), function() { Map <- thematicMap(Mc, field = fcon_campo, n = 250, minfreq = fcon_minfreq, stemming = FALSE, size = 0.5, repel = TRUE); write.csv(Map$words, file.path(dir_tablas, "B12_clusters_tematicos.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B12_mapa_tematico.png"), Map$map, width = 9, height = 7, dpi = 300) })
+  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "B12b evolucion tematica"), function() { corte <- as.integer(round((ANIO_MIN + ANIO_MAX) / 2)); te <- thematicEvolution(Mc, field = fcon_campo, years = corte, n = 100, minFreq = 3); png(file.path(dir_figuras, "B12b_evolucion_tematica.png"), 2400, 1400, res = 300); on.exit(dev.off(), add = TRUE); plotThematicEvolution(te$Nodes, te$Edges) })
+  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "B13 MCA"), function() { cs <- conceptualStructure(Mc, method = "MCA", field = fcon_campo, minDegree = fcon_minfreq, clust = 5, graph = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B13_MCA_terminos.png"), cs$graph_terms, width = 9, height = 7, dpi = 300); ggplot2::ggsave(file.path(dir_figuras, "B13b_MCA_dendrograma.png"), cs$graph_dendrogram, width = 9, height = 7, dpi = 300) })
+
+  # --- 7.5 B17, B17b, B18, B19, B20: paises, afiliaciones, colaboracion (C1) ---
+  if (c1_ok && !is.null(S)) {
+    reg$paso(paste(etiqueta, "B17 paises SCP/MCP"), function() { write.csv(S$MostProdCountries, file.path(dir_tablas, "B17_paises_SCP_MCP.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B17_paises.png"), ggplot2::ggplot(head(S$MostProdCountries, 20), ggplot2::aes(Articles, reorder(trimws(Country), Articles))) + ggplot2::geom_col() + ggplot2::labs(x = "Documentos", y = NULL), width = 8, height = 7, dpi = 300) })
+    if (tc_ok) { reg$paso(paste(etiqueta, "B17b citas por pais"), function() write.csv(S$TCperCountries, file.path(dir_tablas, "B17b_paises_citas.csv"), row.names = FALSE)) } else { reg$nota(sprintf("[%s] DECLARADO: B17b (citas por pais) omitido: requiere TC ademas de C1", etiqueta)) }
+    reg$paso(paste(etiqueta, "B18 top afiliaciones"), function() { M2 <- metaTagExtraction(M, Field = "AU_UN", sep = ";"); afi <- sort(table(unlist(strsplit(M2$AU_UN[!is.na(M2$AU_UN)], ";"))), decreasing = TRUE); write.csv(data.frame(afiliacion = names(afi), n = as.integer(afi))[1:min(20, length(afi)), ], file.path(dir_tablas, "B18_top_afiliaciones.csv"), row.names = FALSE) })
+    reg$paso(paste(etiqueta, "B19 colaboracion paises"), function() { M3 <- metaTagExtraction(M, Field = "AU_CO", sep = ";"); NetCo <- biblioNetwork(M3, analysis = "collaboration", network = "countries", sep = ";"); png(file.path(dir_figuras, "B19_colaboracion_paises.png"), 2400, 2400, res = 300); on.exit(dev.off(), add = TRUE); networkPlot(NetCo, n = 30, Title = paste(etiqueta, "- country collaboration"), type = "circle", labelsize = 0.8) })
+    reg$paso(paste(etiqueta, "B20 colaboracion instituciones"), function() { NetUni <- biblioNetwork(M, analysis = "collaboration", network = "universities", sep = ";"); png(file.path(dir_figuras, "B20_colaboracion_instituciones.png"), 2400, 2400, res = 300); on.exit(dev.off(), add = TRUE); networkPlot(NetUni, n = 30, Title = paste(etiqueta, "- institution collaboration"), type = "fruchterman", labelsize = 0.7) })
   }
-  reg$paso(paste(etiqueta, "colaboracion autores"), function() { NetAu <- biblioNetwork(M, analysis = "collaboration", network = "authors", sep = ";"); png(file.path(dir_figuras, "B21_colaboracion_autores.png"), 2400, 2400, res = 300); on.exit(dev.off(), add = TRUE); networkPlot(NetAu, n = 40, Title = paste(etiqueta, "- author collaboration"), type = "fruchterman", labelsize = 0.7) })
-  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "three-field plot"), function() { if (!requireNamespace("htmlwidgets", quietly = TRUE)) install.packages("htmlwidgets"); tfp <- threeFieldsPlot(Mc, fields = c("AU", fcon_campo, "SO"), n = c(15, 15, 15)); htmlwidgets::saveWidget(tfp, file.path(dir_figuras, "B22_three_field_plot.html"), selfcontained = FALSE) })
+
+  # --- 7.1 B21: red de colaboracion entre autores (siempre con AU) ---
+  if (au_ok) reg$paso(paste(etiqueta, "B21 colaboracion autores"), function() { NetAu <- biblioNetwork(M, analysis = "collaboration", network = "authors", sep = ";"); png(file.path(dir_figuras, "B21_colaboracion_autores.png"), 2400, 2400, res = 300); on.exit(dev.off(), add = TRUE); networkPlot(NetAu, n = 40, Title = paste(etiqueta, "- author collaboration"), type = "fruchterman", labelsize = 0.7) })
+
+  # --- 7.4 B22: diagrama de tres campos (FCON) ---
+  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "B22 three-field plot"), function() { if (!requireNamespace("htmlwidgets", quietly = TRUE)) install.packages("htmlwidgets"); tfp <- threeFieldsPlot(Mc, fields = c("AU", fcon_campo, "SO"), n = c(15, 15, 15)); htmlwidgets::saveWidget(tfp, file.path(dir_figuras, "B22_three_field_plot.html"), selfcontained = FALSE) })
 }
 
 for (etiqueta in names(corpora)) correr_bateria(corpora[[etiqueta]], etiqueta, file.path(DIR_TABLAS, etiqueta), file.path(DIR_FIGURAS, etiqueta), REG)

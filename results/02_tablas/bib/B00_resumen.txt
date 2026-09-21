@@ -1,0 +1,173 @@
+$MainInformation
+ [1] "\n\nMAIN INFORMATION ABOUT DATA\n\n"                  "Timespan                              2022 : 2026 \n"
+ [3] "Sources (Journals, Books, etc)        665 \n"         "Documents                             2122 \n"       
+ [5] "Annual Growth Rate %                  11.85 \n"       "Document Average Age                  1.77 \n"       
+ [7] "Average citations per doc             18.28 \n"       "Average citations per year per doc    5.168 \n"      
+ [9] "References                            133616 \n"      "\nDOCUMENT TYPES                     \n"             
+[11] "article              1536 \n"                         "journal article      187 \n"                         
+[13] "review               399 \n"                          "\nDOCUMENT CONTENTS\n"                               
+[15] "Keywords Plus (ID)                    5448 \n"        "Author's Keywords (DE)                1805 \n"       
+[17] "\nAUTHORS\n"                                          "Authors                               7032 \n"       
+[19] "Author Appearances                    12015 \n"       "Authors of single-authored docs       221 \n"        
+[21] "\nAUTHORS COLLABORATION\n"                            "Single-authored docs                  299 \n"        
+[23] "Documents per Author                  0.302 \n"       "Co-Authors per Doc                    5.66 \n"       
+[25] "International co-authorships %        0 \n"           "\n"                                                  
+
+$MainInformationDF
+                          Description   Results
+1         MAIN INFORMATION ABOUT DATA          
+2                            Timespan 2022:2026
+3      Sources (Journals, Books, etc)       665
+4                           Documents      2122
+5                Annual Growth Rate %     11.85
+6                Document Average Age      1.77
+7           Average citations per doc     18.28
+8  Average citations per year per doc     5.168
+9                          References    133616
+10                     DOCUMENT TYPES          
+11                            article      1536
+12                    journal article       187
+13                             review       399
+14                  DOCUMENT CONTENTS          
+15                 Keywords Plus (ID)      5448
+16             Author's Keywords (DE)      1805
+17                            AUTHORS          
+18                            Authors      7032
+19                 Author Appearances     12015
+20    Authors of single-authored docs       221
+21              AUTHORS COLLABORATION          
+22               Single-authored docs       299
+23               Documents per Author     0.302
+24                 Co-Authors per Doc      5.66
+25     International co-authorships %         0
+26                                             
+
+$AnnualProduction
+  Year    Articles
+1    2022      285
+2    2023      401
+3    2024      418
+4    2025      572
+5    2026      446
+
+$AnnualGrowthRate
+[1] 11.85
+
+$MostProdAuthors
+     Authors        Articles   Authors        Articles Fractionalized
+1  Carhart-Harris R       78 Carhart-Harris R                    9.73
+2  Nutt D                 52 Kargbo R                            8.82
+3  Erritzoe D             50 Nutt D                              7.00
+4  Rosenblat J            43 Rosenblat J                         6.84
+5  Liechti M              33 Rucker J                            6.06
+6  Aaronson S             31 Erritzoe D                          6.04
+7  Roseman L              27 Aaronson S                          5.74
+8  Davis A                26 Yaden D                             5.13
+9  Goodwin G              26 Barrett F                           5.08
+10 Husain M               26 Jones G                             5.04
+11 Kettner H              26 Sabnis R                            5.00
+12 Yaden D                26 Young A                             4.62
+13 Barrett F              25 Villiger D                          4.50
+14 Nayak S                25 Liechti M                           4.36
+15 Rucker J               25 Davis A                             4.34
+16 Suppes T               23 Goodwin G                           4.03
+17 Preller K              21 Suppes T                            3.94
+18 Holze F                20 Nayak S                             3.84
+19 Young A                20 Earleywine M                        3.82
+20 Griffiths R            19 Wang X                              3.72
+21 McIntyre R             19 Hasler G                            3.55
+22 Zeifman R              19 Vina S                              3.50
+23 Agrawal M              18 Roseman L                           3.37
+24 Hendricks P            18 Kettner H                           3.35
+25 Malievskaia E          17 Hendricks P                         3.18
+
+$MostCitedPapers
+             Paper                                       DOI  TC TCperYear NTC
+1  Goodwin G, 2022,         10.1056/nejmoa2206443            950     190.0  NA
+2  Bogenschutz M, 2022,     10.1001/jamapsychiatry.2022.2096 579     115.8  NA
+3  Raison C, 2023,          10.1001/jama.2023.14530          444     111.0  NA
+4  Daws R, 2022,            10.1038/s41591-022-01744-z       380      76.0  NA
+5  Gukasyan N, 2022,        10.1177/02698811211073759        343      68.6  NA
+6  von Rotz R, 2023, -a     10.1016/j.eclinm.2022.101809     316      79.0  NA
+7  Schlag A.K. A, 2022,     10.1177/02698811211069100        270      54.0  NA
+8  Cao D, 2022,             10.1126/science.abl8615          264      52.8  NA
+9  Ko K, 2022,              10.3389/fpsyt.2022.917199        262      52.4  NA
+10 Calder A, 2023,          10.1038/s41386-022-01389-z       250      62.5  NA
+11 Gattuso J, 2023,         10.1093/ijnp/pyac074             209      52.2  NA
+12 Holze F, 2022,           10.1038/s41386-022-01297-2       199      39.8  NA
+13 Murphy R, 2022,          10.3389/fphar.2021.788155        185      37.0  NA
+14 McClure-Begley T, 2022,  10.1038/s41573-022-00421-7       170      34.0  NA
+15 Goodwin G, 2023, -a-b    10.1038/s41386-023-01648-7       148      37.0  NA
+16 Breeksema J, 2022,       10.1177/02698811221116926        148      29.6  NA
+17 Goodwin G, 2023,         10.1016/j.jad.2023.01.108        145      36.2  NA
+18 Becker A.M. H, 2022,     10.1002/cpt.2487                 143      28.6  NA
+19 Sloshower J, 2023,       10.1177/02698811231154852        134      33.5  NA
+20 Peck S, 2023,            10.1038/s41591-023-02455-9       133      33.2  NA
+21 Watts R, 2022,           10.1007/s00213-022-06187-5       132      26.4  NA
+22 Ko K, 2023,              10.1016/j.jad.2022.09.168        132      33.0  NA
+23 Hinkle J, 2024,          10.1001/jamapsychiatry.2024.2546 128      42.7  NA
+24 Schimmel N. B, 2022,     10.1007/s00213-021-06027-y       118      23.6  NA
+25 Jha M, 2023,             10.1176/appi.ajp.20230025        111      27.8  NA
+
+$MostProdCountries
+NULL
+
+$TCperCountries
+NULL
+
+$MostRelSources
+                                                   Sources        Articles
+1  JOURNAL OF PSYCHOPHARMACOLOGY                                       110
+2  FRONTIERS IN PSYCHIATRY                                              69
+3  NEUROPSYCHOPHARMACOLOGY                                              68
+4  JOURNAL OF PSYCHOACTIVE DRUGS                                        60
+5  JOURNAL OF PSYCHEDELIC STUDIES                                       43
+6  JOURNAL OF AFFECTIVE DISORDERS                                       40
+7  PSYCHEDELIC MEDICINE                                                 39
+8  PSYCHOPHARMACOLOGY                                                   38
+9  SCIENTIFIC REPORTS                                                   31
+10 MOLECULAR PSYCHIATRY                                                 30
+11 BIOLOGICAL PSYCHIATRY                                                26
+12 INTERNATIONAL JOURNAL OF NEUROPSYCHOPHARMACOLOGY                     24
+13 AMERICAN JOURNAL OF PSYCHIATRY                                       22
+14 NEUROPHARMACOLOGY                                                    22
+15 NEUROSCIENCE AND BIOBEHAVIORAL REVIEWS                               19
+16 PROGRESS IN NEURO-PSYCHOPHARMACOLOGY \\& BIOLOGICAL PSYCHIATRY       19
+17 PSYCHIATRY RESEARCH                                                  19
+18 PSYCHOACTIVES                                                        19
+19 FRONTIERS IN PSYCHOLOGY                                              18
+20 NATURE                                                               18
+21 TRANSLATIONAL PSYCHIATRY                                             18
+22 ACS CHEMICAL NEUROSCIENCE                                            16
+23 JAMA PSYCHIATRY                                                      16
+24 FRONTIERS IN PHARMACOLOGY                                            15
+25 THERAPEUTIC ADVANCES IN PSYCHOPHARMACOLOGY                           15
+
+$MostRelKeywords
+            Author Keywords (DE)      Articles Keywords-Plus (ID)     Articles
+1  PSILOCYBIN                              565   PSILOCYBINE               841
+2  PSYCHEDELICS                            314   HUMAN                     799
+3  DEPRESSION                              217   PSYCHEDELIC AGENT         692
+4  LSD                                     100   HUMANS                    593
+5  PSYCHEDELIC                              86   HALLUCINOGENS             569
+6  ANXIETY                                  69   PSILOCYBIN                544
+7  MDMA                                     69   DEPRESSION                504
+8  KETAMINE                                 63   ARTICLE                   483
+9  TREATMENT-RESISTANT DEPRESSION           50   MALE                      360
+10 MAJOR DEPRESSIVE DISORDER                49   ADULT                     336
+11 PSYCHOTHERAPY                            46   REVIEW                    335
+12 PSYCHEDELIC-ASSISTED THERAPY             41   DRUG THERAPY              307
+13 HALLUCINOGENS                            37   ANXIETY                   306
+14 PSILOCIN                                 34   FEMALE                    303
+15 AYAHUASCA                                33   CONTROLLED STUDY          262
+16 NEUROPLASTICITY                          33   MAJOR DEPRESSION          245
+17 SEROTONIN                                30   PSYCHOTHERAPY             237
+18 MENTAL HEALTH                            28   LYSERGIDE                 220
+19 MICRODOSING                              26   MENTAL DISEASE            210
+20 PTSD                                     26   NONHUMAN                  200
+21 CANCER                                   24   ANTIDEPRESSANT AGENT      196
+22 DMT                                      23   DRUG EFFECT               188
+23 PSYCHEDELIC-ASSISTED PSYCHOTHERAPY       23   DRUG EFFICACY             181
+24 PSYCHIATRY                               22   DRUG SAFETY               181
+25 CLINICAL TRIALS                          21   ANXIETY DISORDER          174
+

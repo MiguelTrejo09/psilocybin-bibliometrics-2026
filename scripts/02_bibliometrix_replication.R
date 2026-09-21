@@ -1,6 +1,15 @@
 # Bibliometric analysis body for the psilocybin corpus
 # Bateria bibliometrix B01-B22 sobre un archivo .bib integrado y un CSV ya deduplicado
-# La deduplicacion se realiza externamente con un script en Python
+#
+# Orden de ejecucion del pipeline:
+#   1. scripts/01_deduplication_pipeline.py   (raw/bibliom -> data/corpus_unique_tridatabase.csv)
+#   2. scripts/03_integrate_references_bibtex.py (raw/bibliom -> data/references_integrated.bib)
+#   3. scripts/02_bibliometrix_replication.R  (este script; data/ -> results/)
+#
+# Los tags del .bib se generan en minusculas (authors, title, source, ...) y
+# se comparan aqui tambien en minusculas (ver field_name <- tolower(...) en
+# read_bib_custom) para que ambos scripts coincidan sin importar el casing
+# original de los exports de WoS/Scopus/PubMed.
 
 suppressPackageStartupMessages({
   paquetes <- c("bibliometrix", "dplyr", "ggplot2", "tidyr")
@@ -9,7 +18,7 @@ suppressPackageStartupMessages({
   invisible(lapply(paquetes, library, character.only = TRUE))
 })
 
-RETRACTED <(c("10.1177/02698811241234247", "10.3389/fnins.2023.1168911"))
+RETRACTED <- tolower(c("10.1177/02698811241234247", "10.3389/fnins.2023.1168911"))
 normalize_doi <- function(x) { x <- trimws(as.character(x)); x <- tolower(x); x <- sub("^https?://(dx\\.)?doi\\.org/", "", x); x <- gsub("[[:space:]]+", "", x); x <- gsub("[;,.]+$", "", x); x[!nzchar(x) | x == "na"] <- NA_character_; x }
 normalize_title <- function(x) { x <- trimws(as.character(x)); x <- iconv(x, from = "UTF-8", to = "ASCII//TRANSLIT", sub = ""); x <- tolower(x); x <- gsub("[^a-z0-9]", "", x); x[!nzchar(x)] <- NA_character_; x }
 
@@ -33,22 +42,41 @@ seleccionar_carpeta <- function(mensaje, default = getwd()) {
 args <- commandArgs(trailingOnly = TRUE)
 parse_flag_multi <- function(flag, args) { i <- which(args == flag); if (length(i) == 0) return(character(0)); vals <- character(0); j <- i + 1; while (j <= length(args) && !startsWith(args[j], "--")) { vals <- c(vals, args[j]); j <- j + 1 }; vals }
 parse_flag_one <- function(flag, args, default = NA_character_) { v <- parse_flag_multi(flag, args); if (length(v) == 0) default else v[1] }
-repo_root <- "."
+
+# Localiza la carpeta del script de forma robusta (Rscript, RStudio o fuente
+# interactiva), para que las rutas por defecto (raw/, data/, results/) no
+# dependan del directorio de trabajo desde el que se invoque el script.
+obtener_dir_script <- function() {
+  args_completos <- commandArgs(trailingOnly = FALSE)
+  patron <- "--file="
+  ruta <- sub(patron, "", args_completos[grep(patron, args_completos)])
+  if (length(ruta) > 0 && nzchar(ruta[1])) return(dirname(normalizePath(ruta[1])))
+  if (requireNamespace("rstudioapi", quietly = TRUE) && rstudioapi::isAvailable()) {
+    ctx <- tryCatch(rstudioapi::getActiveDocumentContext(), error = function(e) NULL)
+    if (!is.null(ctx) && nzchar(ctx$path)) return(dirname(ctx$path))
+  }
+  getwd()
+}
+SCRIPT_DIR <- obtener_dir_script()
+REPO_ROOT <- normalizePath(file.path(SCRIPT_DIR, ".."), mustWork = FALSE)
+DIR_RAW <- file.path(REPO_ROOT, "raw", "bibliom")
+DIR_DATA <- file.path(REPO_ROOT, "data")
+DIR_RESULTS <- file.path(REPO_ROOT, "results")
 interactivo <- length(args) == 0 && interactive()
 if (interactivo) {
-  CARPETA_DESTINO <- seleccionar_carpeta("Carpeta donde se guardaran los resultados", getwd())
+  CARPETA_DESTINO <- seleccionar_carpeta("Carpeta donde se guardaran los resultados", DIR_RESULTS)
   bib_path <- seleccionar_archivos("Archivo .bib integrado (BibTeX)", multi = FALSE)
   dedup_path <- seleccionar_archivos("CSV ya deduplicado (corpus_unique_*.csv)", multi = FALSE)
   ANIO_MIN <- 2022L; ANIO_MAX <- 2026L
 } else {
-  CARPETA_DESTINO <- parse_flag_one("--out", args, repo_root)
+  CARPETA_DESTINO <- parse_flag_one("--out", args, DIR_RESULTS)
   bib_path <- parse_flag_one("--bib", args)
   dedup_path <- parse_flag_one("--dedup", args)
   ventana <- parse_flag_multi("--ventana", args)
   ANIO_MIN <- if (length(ventana) >= 1) as.integer(ventana[1]) else 2022L
   ANIO_MAX <- if (length(ventana) >= 2) as.integer(ventana[2]) else 2026L
-  if (is.na(bib_path)) bib_path <- file.path(repo_root, "..", "data", "references_integrated.bib")
-  if (is.na(dedup_path)) dedup_path <- file.path(repo_root, "..", "data", "corpus_unique_tridatabase.csv")
+  if (is.na(bib_path)) bib_path <- file.path(DIR_DATA, "references_integrated.bib")
+  if (is.na(dedup_path)) dedup_path <- file.path(DIR_DATA, "corpus_unique_tridatabase.csv")
 }
 DIR_VERIF <- file.path(CARPETA_DESTINO, "01_verificacion"); DIR_TABLAS <- file.path(CARPETA_DESTINO, "02_tablas"); DIR_FIGURAS <- file.path(CARPETA_DESTINO, "03_figuras"); DIR_LOG <- file.path(CARPETA_DESTINO, "04_registro")
 invisible(lapply(list(DIR_VERIF, DIR_TABLAS, DIR_FIGURAS, DIR_LOG), dir.create, recursive = TRUE, showWarnings = FALSE))
@@ -67,99 +95,46 @@ corpus_unico$doi_n <- normalize_doi(corpus_unico$doi)
 corpus_unico$title_n <- normalize_title(corpus_unico$title)
 corpus_unico$year_num <- suppressWarnings(as.integer(substr(as.character(corpus_unico$year), 1, 4)))
 
-v1 <- corpus_unico %>% dplyr::count(source, name = "n_R"); write.csv(v1, file.path(DIR_VERIF, "V1_conteos_crudos.csv"), row.names = FALSE); REG$nota(paste("V1 total corpus deduplicado:", nrow(corpus_unico)))
-v2 <- corpus_unico %>% dplyr::filter(doi_n %in% RETRACTED) %>% dplyr::select(source, title, year, doi, document_type); write.csv(v2, file.path(DIR_VERIF, "V2_retractados_localizados.csv"), row.names = FALSE); REG$nota(paste("V2 retractados:", nrow(v2)))
-v2b <- corpus_unico %>% dplyr::filter(is.na(year_num) | year_num < ANIO_MIN | year_num > ANIO_MAX) %>% dplyr::count(source, year = year_num, name = "n"); write.csv(v2b, file.path(DIR_VERIF, "V2b_fuera_de_ventana.csv"), row.names = FALSE); REG$nota(paste("Fuera de ventana:", sum(v2b$n)))
+v1 <- corpus_unico |> dplyr::count(source, name = "n_R"); write.csv(v1, file.path(DIR_VERIF, "V1_conteos_crudos.csv"), row.names = FALSE); REG$nota(paste("V1 total corpus deduplicado:", nrow(corpus_unico)))
+v2 <- corpus_unico |> dplyr::filter(doi_n %in% RETRACTED) |> dplyr::select(source, title, year, doi, document_type); write.csv(v2, file.path(DIR_VERIF, "V2_retractados_localizados.csv"), row.names = FALSE); REG$nota(paste("V2 retractados:", nrow(v2)))
+v2b <- corpus_unico |> dplyr::filter(is.na(year_num) | year_num < ANIO_MIN | year_num > ANIO_MAX) |> dplyr::count(source, year = year_num, name = "n"); write.csv(v2b, file.path(DIR_VERIF, "V2b_fuera_de_ventana.csv"), row.names = FALSE); REG$nota(paste("Fuera de ventana:", sum(v2b$n)))
 fuentes <- sort(unique(corpus_unico$source))
 v2c <- outer(fuentes, fuentes, Vectorize(function(a, b) { da <- corpus_unico$doi_n[corpus_unico$source == a]; da <- da[!is.na(da)]; db <- corpus_unico$doi_n[corpus_unico$source == b]; db <- db[!is.na(db)]; length(intersect(da, db)) })); dimnames(v2c) <- list(fuentes, fuentes); write.csv(v2c, file.path(DIR_VERIF, "V2c_solapamiento_DOI_entre_bases.csv"))
-v3 <- corpus_unico %>% dplyr::count(source, name = "aporte_unico"); write.csv(v3, file.path(DIR_VERIF, "V3_aporte_unico_por_base.csv"), row.names = FALSE); REG$nota(paste("V3 corpus unico (ya deduplicado por Python):", nrow(corpus_unico)))
-t1 <- corpus_unico %>% dplyr::count(year = year_num, name = "Documents") %>% dplyr::arrange(year); t1$crecimiento_pct <- c(NA, round(diff(t1$Documents) / head(t1$Documents, -1) * 100, 1))
+v3 <- corpus_unico |> dplyr::count(source, name = "aporte_unico"); write.csv(v3, file.path(DIR_VERIF, "V3_aporte_unico_por_base.csv"), row.names = FALSE); REG$nota(paste("V3 corpus unico (ya deduplicado por Python):", nrow(corpus_unico)))
+t1 <- corpus_unico |> dplyr::count(year = year_num, name = "Documents") |> dplyr::arrange(year); t1$crecimiento_pct <- c(NA, round(diff(t1$Documents) / head(t1$Documents, -1) * 100, 1))
 write.csv(t1, file.path(DIR_TABLAS, sprintf("T1_produccion_anual_corpus%dbases.csv", length(fuentes))), row.names = FALSE)
-t7 <- corpus_unico %>% dplyr::count(document_type, name = "Documents") %>% dplyr::arrange(dplyr::desc(Documents))
+t7 <- corpus_unico |> dplyr::count(document_type, name = "Documents") |> dplyr::arrange(dplyr::desc(Documents))
 write.csv(t7, file.path(DIR_TABLAS, sprintf("T7_tipos_documento_corpus%dbases.csv", length(fuentes))), row.names = FALSE)
 REG$paso("figura F1", function() ggplot2::ggsave(file.path(DIR_FIGURAS, sprintf("F1_produccion_anual_corpus%dbases.png", length(fuentes))), ggplot2::ggplot(t1, ggplot2::aes(year, Documents)) + ggplot2::geom_line() + ggplot2::geom_point() + ggplot2::labs(x = "Ano", y = "Documentos"), width = 8, height = 5, dpi = 300))
 
 # ---------------------------------------------------------------------------
-# Lectura del archivo .bib con parser personalizado
+# Lectura del archivo .bib con bib2df
 # ---------------------------------------------------------------------------
-# bibliometrix::convert2df falla con bib2df para este .bib; se usa parser propio
-# que produce un data frame con las columnas que bibliometrix espera.
+# Se usa bib2df::bib2df para parsear el .bib de forma eficiente.
+# Los tags del .bib estan en minusculas (authors, title, ...) y bib2df los
+# convierte a mayusculas (AUTHORS, TITLE, ...); aqui se mapean a las
+# columnas que bibliometrix espera (AU, TI, SO, ...).
 read_bib_custom <- function(path) {
-  lines <- readLines(path, warn = FALSE, encoding = "UTF-8")
-  lines <- gsub("^\ufeff", "", lines) # BOM
+  if (!requireNamespace("bib2df", quietly = TRUE)) install.packages("bib2df")
+  raw <- bib2df::bib2df(path)
 
-  entry_starts <- which(substr(lines, 1, 1) == "@")
-  if (length(entry_starts) == 0L) return(data.frame())
-  entry_ends <- c(entry_starts[-1] - 1L, length(lines))
-  entries <- mapply(function(s, e) lines[s:e], entry_starts, entry_ends, SIMPLIFY = FALSE, USE.NAMES = FALSE)
-
-  parse_entry <- function(block) {
-    first <- block[1]
-    entry_type <- tolower(sub("^@([a-zA-Z]+)\\s*\\{.*$", "\\1", first))
-    text <- paste(block, collapse = "\n")
-    # Quitar la primera linea (@type{key,)
-    text <- sub("^@[a-zA-Z]+\\s*\\{[^,]*,", "", text)
-    # Quitar el } final
-    text <- sub("\\}\\s*$", "", text)
-
-    fields <- list()
-    pos <- 1
-    n <- nchar(text)
-    while (pos <= n) {
-      m <- regexpr("([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*", text, perl = TRUE)
-      if (m == -1) break
-      field_name <- tolower(sub("\\s*=\\s*$", "", regmatches(text, m)))
-      text <- substring(text, m + attr(m, "match.length"))
-      n <- nchar(text)
-      if (n == 0) break
-
-      if (substr(text, 1, 1) == "{") {
-        # Llaves balanceadas
-        chars <- strsplit(text, "")[[1]]
-        depth <- 0; end <- NA
-        for (i in seq_along(chars)) {
-          if (chars[i] == "{") depth <- depth + 1
-          else if (chars[i] == "}") { depth <- depth - 1; if (depth == 0) { end <- i; break } }
-        }
-        if (is.na(end)) { value <- substring(text, 2); text <- "" }
-        else { value <- substring(text, 2, end - 1); text <- substring(text, end + 1) }
-      } else if (substr(text, 1, 1) == '"') {
-        rest <- substring(text, 2)
-        end <- regexpr('"', rest)
-        if (end == -1) { value <- rest; text <- "" }
-        else { value <- substring(rest, 1, end - 1); text <- substring(rest, end + 1) }
-      } else {
-        end <- regexpr(",", text)
-        if (end == -1) { value <- trimws(text); text <- "" }
-        else { value <- trimws(substring(text, 1, end - 1)); text <- substring(text, end + 1) }
-      }
-      value <- gsub("[\r\n]+", " ", value)
-      value <- trimws(value)
-      if (!field_name %in% names(fields)) fields[[field_name]] <- value
-      # Avanzar hasta la siguiente coma
-      comma <- regexpr(",", text)
-      if (comma == -1) break
-      text <- substring(text, comma + 1)
-      n <- nchar(text)
-      pos <- 1
-    }
-    fields$entry_type <- entry_type
-    fields
+  get_col <- function(df, col) {
+    if (!col %in% names(df)) return(NA_character_)
+    v <- df[[col]]
+    if (is.list(v)) v <- vapply(v, function(x) paste(x, collapse = "; "), character(1))
+    as.character(v)
   }
 
-  parsed <- lapply(entries, parse_entry)
-  get_field <- function(rec, field) { v <- rec[[field]]; if (is.null(v)) NA_character_ else v }
-
   df <- data.frame(
-    AU = vapply(parsed, get_field, "authors", character(1)),
-    TI = vapply(parsed, get_field, "title", character(1)),
-    SO = vapply(parsed, get_field, "source", character(1)),
-    DE = vapply(parsed, get_field, "author_keywords", character(1)),
-    AB = vapply(parsed, get_field, "abstract", character(1)),
-    PY = suppressWarnings(as.integer(vapply(parsed, get_field, "publication_year", character(1)))),
-    DI = vapply(parsed, get_field, "doi", character(1)),
-    DT = vapply(parsed, get_field, "document_type", character(1)),
-    UT = paste0("BIB-", seq_along(parsed)),
+    AU = get_col(raw, "AUTHORS"),
+    TI = get_col(raw, "TITLE"),
+    SO = get_col(raw, "SOURCE"),
+    DE = get_col(raw, "AUTHOR_KEYWORDS"),
+    AB = get_col(raw, "ABSTRACT"),
+    PY = suppressWarnings(as.integer(get_col(raw, "PUBLICATION_YEAR"))),
+    DI = get_col(raw, "DOI"),
+    DT = get_col(raw, "DOCUMENT_TYPE"),
+    UT = paste0("BIB-", seq_len(nrow(raw))),
     stringsAsFactors = FALSE
   )
 
@@ -187,24 +162,27 @@ read_bib_custom <- function(path) {
   df$DE <- toupper(df$DE)
   df$DI <- normalize_doi(df$DI)
 
+  entry_types <- tolower(get_col(raw, "CATEGORY"))
   df$DT <- dplyr::case_when(
-    is.na(df$DT) | df$DT == "" ~ tools::toTitleCase(vapply(parsed, get_field, "entry_type", character(1))),
+    is.na(df$DT) | df$DT == "" ~ tools::toTitleCase(entry_types),
     df$DT == "article" ~ "Article",
     df$DT == "inproceedings" ~ "Conference Paper",
     TRUE ~ tools::toTitleCase(df$DT)
   )
 
   # Campos adicionales disponibles en el .bib
-  df$ID <- vapply(parsed, get_field, "keywords_plus", character(1))   # Keywords Plus
-  df$C1 <- vapply(parsed, get_field, "author_affiliations", character(1))  # Afiliaciones
-  df$CR <- vapply(parsed, get_field, "cited_references", character(1))     # Referencias citadas
-  df$TC <- suppressWarnings(as.integer(vapply(parsed, get_field, "times_cited", character(1))))  # Times Cited
+  df$ID <- toupper(get_col(raw, "KEYWORDS_PLUS"))        # Keywords Plus
+  df$C1 <- get_col(raw, "AUTHOR_AFFILIATIONS")            # Afiliaciones
+  df$CR <- get_col(raw, "CITED_REFERENCES")               # Referencias citadas
+  df$TC <- suppressWarnings(as.integer(get_col(raw, "TIMES_CITED")))  # Times Cited
   df$DB <- "BIBTEX"
   df
 }
 
-M_bib <- REG$paso("lectura .bib", function() { m <- read_bib_custom(bib_path); assign("M_bib_res", m, envir = .GlobalEnv) })
-M_bib <- if (exists("M_bib_res")) M_bib_res else data.frame()
+.bib_env <- new.env(parent = emptyenv())
+REG$paso("lectura .bib", function() { .bib_env$m <- read_bib_custom(bib_path) })
+M_bib <- if (exists("m", envir = .bib_env)) .bib_env$m else data.frame()
+rm(.bib_env)
 REG$nota(paste(".bib leido:", nrow(M_bib), "registros"))
 
 campos_faltantes <- character(0)
@@ -294,7 +272,7 @@ correr_bateria <- function(M, etiqueta, dir_tablas, dir_figuras, reg) {
   }
 
   # --- 7.2 B02: citacion media anual (TC) ---
-  if (tc_ok) reg$paso(paste(etiqueta, "B02 citacion anual"), function() { anual <- M %>% dplyr::filter(!is.na(PY)) %>% dplyr::group_by(PY) %>% dplyr::summarise(Documents = dplyr::n(), MeanTC = round(mean(TC, na.rm = TRUE), 2), .groups = "drop"); write.csv(anual, file.path(dir_tablas, "B02_citacion_anual.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B02_citacion_media_anual.png"), ggplot2::ggplot(anual, ggplot2::aes(PY, MeanTC)) + ggplot2::geom_col() + ggplot2::labs(x = "Ano", y = "Citas promedio"), width = 7, height = 5, dpi = 300) })
+  if (tc_ok) reg$paso(paste(etiqueta, "B02 citacion anual"), function() { anual <- M |> dplyr::filter(!is.na(PY)) |> dplyr::group_by(PY) |> dplyr::summarise(Documents = dplyr::n(), MeanTC = round(mean(TC, na.rm = TRUE), 2), .groups = "drop"); write.csv(anual, file.path(dir_tablas, "B02_citacion_anual.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B02_citacion_media_anual.png"), ggplot2::ggplot(anual, ggplot2::aes(PY, MeanTC)) + ggplot2::geom_col() + ggplot2::labs(x = "Ano", y = "Citas promedio"), width = 7, height = 5, dpi = 300) })
 
   # --- 7.1 B03, B04, B05, B05b, B06: revistas, Bradford, autores, Lotka, produccion temporal ---
   if (base_ok && !is.null(S)) {

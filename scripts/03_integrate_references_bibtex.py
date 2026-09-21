@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""Integrate the RIS and CSV exports into one deduplicated BibTeX file."""
+"""Integrate complete RIS and CSV exports into one deduplicated BibTeX file.
+
+Besides normalized BibTeX fields, every non-empty original field is retained
+with a source prefix (for example ``wos_ut`` or ``scopus_cited_by``).
+"""
 
 import csv
 import hashlib
 import re
 import sys
 import unicodedata
+from collections import OrderedDict
 from pathlib import Path
 
 
@@ -34,6 +39,30 @@ def norm_title(value):
     return re.sub(r"[^a-z0-9]", "", value)
 
 
+def extra_name(source, name):
+    """Return a stable BibTeX field name for an original source field."""
+    normalized = unicodedata.normalize("NFKD", clean(name))
+    normalized = normalized.encode("ascii", "ignore").decode().lower()
+    normalized = re.sub(r"[^a-z0-9]+", "_", normalized).strip("_")
+    return f"{source.lower()}_{normalized or 'field'}"
+
+
+def source_fields(source, fields):
+    """Keep every non-empty value from the original export."""
+    output = OrderedDict()
+    for name, values in fields.items():
+        if not isinstance(values, (list, tuple)):
+            values = [values]
+        cleaned = [clean(value) for value in values if clean(value)]
+        if cleaned:
+            field_name = extra_name(source, name)
+            value = "; ".join(dict.fromkeys(cleaned))
+            if field_name in output:
+                value = "; ".join(dict.fromkeys((output[field_name], value)))
+            output[field_name] = value
+    return output
+
+
 def ris_records(path):
     records = []
     current = {}
@@ -44,7 +73,7 @@ def ris_records(path):
             tag = line[:2]
             value = line[6:].strip() if len(line) >= 6 else ""
             if tag == "TY":
-                current = {"type": value}
+                current = {"type": value, "_raw": {"TY": [value]}}
                 current_tag = tag
             elif tag == "ER":
                 if current:
@@ -54,8 +83,10 @@ def ris_records(path):
             elif tag.strip():
                 current_tag = tag
                 current.setdefault(tag, []).append(value)
+                current.setdefault("_raw", {}).setdefault(tag, []).append(value)
             elif current and current_tag:
                 current.setdefault(current_tag, []).append(line.strip())
+                current.setdefault("_raw", {}).setdefault(current_tag, []).append(line.strip())
     return records
 
 
@@ -99,6 +130,7 @@ def parse_ris(path, source):
                 "issn": join_values(record, "SN", separator=", "),
                 "pmid": first(record, "PMID"),
                 "document_type": first(record, "M3", "TY"),
+                "extra": source_fields("wos", record.get("_raw", {})),
             }
         )
     return output
@@ -117,6 +149,7 @@ def parse_scopus(path):
     with path.open(encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         for row in reader:
+            fields = {name: value for name, value in row.items() if name}
             output.append(
                 {
                     "source": "Scopus",
@@ -148,6 +181,7 @@ def parse_scopus(path):
                     "issn": clean(row.get("ISSN")),
                     "pmid": clean(row.get("PubMed ID")),
                     "document_type": clean(row.get("Document Type")),
+                    "extra": source_fields("scopus", fields),
                 }
             )
     return output
@@ -165,6 +199,7 @@ def parse_pubmed(path):
     output = []
     with path.open(encoding="utf-8-sig", newline="") as handle:
         for row in csv.DictReader(handle):
+            fields = {name: value for name, value in row.items() if name}
             citation = clean(row.get("Citation"))
             pages = ""
             match = re.search(r";\d+(?:\(\d+\))?:(\d+(?:-\d+)?|[A-Za-z0-9-]+)", citation)
@@ -191,6 +226,7 @@ def parse_pubmed(path):
                     "issn": "",
                     "pmid": clean(row.get("PMID")),
                     "document_type": "Journal Article",
+                    "extra": source_fields("pubmed", fields),
                 }
             )
     return output
@@ -227,6 +263,12 @@ def merge_records(records):
                 target[field] = record[field]
         if len(record["authors"]) > len(target["authors"]):
             target["authors"] = record["authors"]
+        for name, value in record.get("extra", {}).items():
+            if not value:
+                continue
+            existing = target.setdefault("extra", {}).get(name, "")
+            values = [item for item in (existing, value) if item]
+            target["extra"][name] = "; ".join(dict.fromkeys(values))
         target["source"] = "; ".join(
             dict.fromkeys(target["source"].split("; ") + record["source"].split("; "))
         )
@@ -281,6 +323,7 @@ def to_bibtex(record, used):
         ("pmid", record["pmid"]),
         ("note", f"Source: {record['source']}"),
     ]
+    fields.extend(record.get("extra", {}).items())
     lines = [f"@{entry_type}{{{key_for(record, used)},"]
     for name, value in fields:
         if value:

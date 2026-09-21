@@ -55,8 +55,12 @@ python scripts\03_integrate_references_bibtex.py
 
 The command writes `data/references_integrated.bib`, deduplicating first by
 normalized DOI and then by normalized title while retaining available metadata
-from Web of Science, Scopus, and PubMed. The current export contains 2,130
-unique references from 3,838 input records.
+from Web of Science, Scopus, and PubMed. In addition to normalized BibTeX
+fields, every non-empty field from each original export is retained with a
+source prefix (for example `wos_ut`, `scopus_cited_by`, or `pubmed_pmid`).
+When duplicate records are merged, source-specific fields from all matching
+records are preserved. The current export contains 2,130 unique references
+from 3,838 input records.
 
 ### Running on Windows without changing the PowerShell execution policy
 

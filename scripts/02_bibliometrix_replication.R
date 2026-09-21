@@ -1,6 +1,4 @@
 # Bibliometric analysis body for the psilocybin corpus
-# Reads the raw exports already in raw/ and generates descriptive tables without
-# depending on the fragile bibliometrix RIS conversion path.
 # Bateria bibliometrix B01-B22 sobre Scopus, WoS, PubMed y fusion 3 bases
 # PubMed acepta CSV o MEDLINE (.txt/.nbib)
 
@@ -16,16 +14,16 @@ normalize_doi <- function(x) { x <- trimws(as.character(x)); x <- tolower(x); x 
 normalize_title <- function(x) { x <- trimws(as.character(x)); x <- iconv(x, from = "UTF-8", to = "ASCII//TRANSLIT", sub = ""); x <- tolower(x); x <- gsub("[^a-z0-9]", "", x); x[!nzchar(x)] <- NA_character_; x }
 
 nuevo_registro <- function() { entradas <- character(0); list(
-  nota = function(msg) { entradas <<- c(entradas, msg); cat(msg, "\\.") },
-  paso = function(nombre, expr_fun) { tryCatch({ expr_fun(); entradas <<- c(entradas, paste0("OK: ", nombre)); cat("OK:", nombre, "\\."); TRUE }, error = function(e) { entradas <<- c(entradas, sprintf("DECLARADO, fallo en '%s': %s", nombre, conditionMessage(e))); cat("DECLARADO, fallo en '", nombre, "': ", conditionMessage(e), "\\.", sep = ""); FALSE }) },
+  nota = function(msg) { entradas <<- c(entradas, msg); cat(msg, "\n") },
+  paso = function(nombre, expr_fun) { tryCatch({ expr_fun(); entradas <<- c(entradas, paste0("OK: ", nombre)); cat("OK:", nombre, "\n"); TRUE }, error = function(e) { entradas <<- c(entradas, sprintf("DECLARADO, fallo en '%s': %s", nombre, conditionMessage(e))); cat("DECLARADO, fallo en '", nombre, "': ", conditionMessage(e), "\n", sep = ""); FALSE }) },
   escribir = function(archivo) writeLines(entradas, archivo)
 )}
 
 seleccionar_archivos <- function(mensaje, multi = FALSE) {
-  cat(">>", mensaje, "(Cancelar para omitir)\\.")
+  cat(">>", mensaje, "(Cancelar para omitir)\n")
   archivos <- tryCatch({ if (.Platform$OS.type == "windows") utils::choose.files(caption = mensaje, multi = multi) else if (requireNamespace("tcltk", quietly = TRUE)) tcltk::tk_choose.files(caption = mensaje, multi = multi) else file.choose() }, error = function(e) character(0))
   archivos <- archivos[nzchar(archivos)]
-  if (length(archivos) == 0) cat("   (omitido)\\.") else cat("   Seleccionado:", paste(basename(archivos), collapse = ", "), "\\.")
+  if (length(archivos) == 0) cat("   (omitido)\n") else cat("   Seleccionado:", paste(basename(archivos), collapse = ", "), "\n")
   archivos
 }
 seleccionar_carpeta <- function(mensaje, default = getwd()) {
@@ -63,14 +61,14 @@ if (length(wos_paths) == 0 && length(scopus_paths) == 0 && length(pubmed_paths) 
 # Lectura RIS y MEDLINE
 read_ris_records <- function(path) {
   lines <- readLines(path, warn = FALSE, encoding = "UTF-8"); lines <- gsub("^\\.feff", "", lines)
-  records <- split(lines, cumsum(grepl("^ER\\.+-\\.*$", lines)))
+  records <- split(lines, cumsum(grepl("^ER\\s+-\\s*$", lines)))
   rows <- lapply(records, function(block) {
     block <- block[!is.na(block) & nzchar(block)]; if (length(block) == 0L) return(list())
     current_tag <- NULL; out <- list()
     for (line in block) {
-      if (grepl("^ER\\.+-\\.*$", line)) next
-      if (grepl("^\\.{2,}", line)) { if (!is.null(current_tag) && nzchar(trimws(line))) out[[current_tag]] <- paste(c(out[[current_tag]], trimws(line)), collapse = " "); next }
-      if (grepl("^[A-Z0-9]{2,}\\.+-", line)) { tag <- trimws(substr(line, 1, 3)); value <- trimws(substring(line, 4)); current_tag <- tag; out[[tag]] <- if (!is.null(out[[tag]])) paste(c(out[[tag]], value), collapse = "; ") else value }
+      if (grepl("^ER\\s+-\\s*$", line)) next
+      if (grepl("^\\s{2,}", line)) { if (!is.null(current_tag) && nzchar(trimws(line))) out[[current_tag]] <- paste(c(out[[current_tag]], trimws(line)), collapse = " "); next }
+      if (grepl("^[A-Z0-9]{2,}\\s+-", line)) { tag <- trimws(substr(line, 1, 3)); value <- trimws(sub("^[A-Z0-9]{2,}\\s+-\\s*", "", line)); current_tag <- tag; out[[tag]] <- if (!is.null(out[[tag]])) paste(c(out[[tag]], value), collapse = "; ") else value }
     }
     out
   })
@@ -86,8 +84,8 @@ read_medline_records <- function(path) {
     block <- block[nzchar(block)]; if (length(block) == 0L) return(list())
     current_tag <- NULL; out <- list()
     for (line in block) {
-      if (grepl("^[A-Z]{2,4}\\.*-\\.", line)) { tag <- trimws(sub("-.*$", "", substr(line, 1, 5))); value <- trimws(sub("^[A-Z0-9]{2,4}\\.*-\\.*", "", line)); current_tag <- tag; out[[tag]] <- if (!is.null(out[[tag]])) paste(c(out[[tag]], value), collapse = "; ") else value }
-      else if (grepl("^\\.{4,6}\\.", line) && !is.null(current_tag)) out[[current_tag]] <- paste(c(out[[current_tag]], trimws(line)), collapse = " ")
+      if (grepl("^[A-Z]{2,4}\\s*-\\s", line)) { tag <- trimws(sub("-.*$", "", substr(line, 1, 5))); value <- trimws(sub("^[A-Z0-9]{2,4}\\s*-\\s*", "", line)); current_tag <- tag; out[[tag]] <- if (!is.null(out[[tag]])) paste(c(out[[tag]], value), collapse = "; ") else value }
+      else if (grepl("^\\s{4,}", line) && !is.null(current_tag)) out[[current_tag]] <- paste(c(out[[current_tag]], trimws(line)), collapse = " ")
     }
     out
   })
@@ -214,10 +212,14 @@ if (length(wos_c$campos_faltantes) > 0) REG$nota(paste("[wos] DECLARADO: faltan 
 pm_c <- REG$paso("lectura PubMed", function() { p <- construir_M_pubmed(pubmed_paths); assign("pm_c_res", p, envir = .GlobalEnv) }); pm_c <- if (exists("pm_c_res")) pm_c_res else list(M = NULL, campos_faltantes = character(0)); M_pubmed <- pm_c$M
 if (length(pm_c$campos_faltantes) > 0) REG$nota(paste("[pubmed] DECLARADO: faltan ->", paste(pm_c$campos_faltantes, collapse = ", ")))
 
+# Filtrar retractados de los marcos M antes de restringir ventana
+filtrar_retractados <- function(M) { if (is.null(M) || !"DI" %in% names(M)) return(M); d <- normalize_doi(M$DI); n_antes <- nrow(M); M <- M[is.na(d) | !d %in% RETRACTED, , drop = FALSE]; if (n_antes != nrow(M)) REG$nota(sprintf("Retractados filtrados del marco M: %d -> %d (-%d)", n_antes, nrow(M), n_antes - nrow(M))); M }
+M_scopus <- filtrar_retractados(M_scopus); M_wos <- filtrar_retractados(M_wos); M_pubmed <- filtrar_retractados(M_pubmed)
+
 restringir_ventana <- function(M) { if (is.null(M) || !"PY" %in% names(M)) return(M); M[!is.na(M$PY) & M$PY >= ANIO_MIN & M$PY <= ANIO_MAX, , drop = FALSE] }
 M_scopus <- restringir_ventana(M_scopus); M_wos <- restringir_ventana(M_wos); M_pubmed <- restringir_ventana(M_pubmed)
 fusionar_M <- function(...) { l <- list(...); l <- l[!sapply(l, is.null)]; if (length(l) == 0) return(NULL); if (length(l) == 1) return(l[[1]]); campos <- unique(unlist(lapply(l, names))); l <- lapply(l, function(x) { for (f in setdiff(campos, names(x))) x[[f]] <- NA; x[, campos, drop = FALSE] }); f <- do.call(rbind, l); if ("DI" %in% campos) { d <- normalize_doi(f$DI); t <- normalize_title(f$TI); dup <- (duplicated(d) & !is.na(d)) | (is.na(d) & duplicated(t) & !is.na(t)); f <- f[!dup, , drop = FALSE] }; f }
-M_fusion <- fusionar_M(M_scopus, M_wos, M_pubmed)
+M_fusion <- fusionar_M(M_wos, M_scopus, M_pubmed)
 if (!is.null(M_fusion)) REG$nota(paste("Fusion 3 bases:", nrow(M_fusion), "registros"))
 corpora <- list(scopus = M_scopus, wos = M_wos, pubmed = M_pubmed, fusion_3bases = M_fusion)
 corpora <- corpora[!sapply(corpora, is.null)]
@@ -229,7 +231,36 @@ correr_bateria <- function(M, etiqueta, dir_tablas, dir_figuras, reg) {
   if (!tiene("TC")) reg$nota(sprintf("[%s] DECLARADO: sin TC", etiqueta))
   if (!tiene("CR")) reg$nota(sprintf("[%s] DECLARADO: sin CR", etiqueta))
   if (!tiene("C1")) reg$nota(sprintf("[%s] DECLARADO: sin C1", etiqueta))
-  if (!tiene("DE")) reg$nota(sprintf("[%s] DECLARADO: sin DE; usa termExtraction", etiqueta))
+
+  # FCON: seleccion dinamica del campo conceptual (DE -> AB -> TI)
+  # Si DE existe se usa directamente; si no, se extraen terminos de AB (minfreq=15)
+  # o de TI (minfreq=5) con termExtraction y se copian a DE en una copia del marco
+  Mc <- M; fcon_campo <- "DE"; fcon_origen <- "DE (keywords de autor)"; fcon_minfreq <- 5
+  if (!tiene("DE")) {
+    fcon_result <- tryCatch({
+      if (tiene("AB")) {
+        Mt <- termExtraction(M, Field = "AB", stemming = FALSE, verbose = FALSE)
+        if ("AB_TM" %in% names(Mt) && any(!is.na(Mt$AB_TM) & nzchar(as.character(Mt$AB_TM)))) {
+          Mt$DE <- Mt$AB_TM
+          list(Mc = Mt, campo = "DE", origen = "AB (terminos extraidos de resumenes)", minfreq = 15)
+        } else NULL
+      } else if (tiene("TI")) {
+        Mt <- termExtraction(M, Field = "TI", stemming = FALSE, verbose = FALSE)
+        if ("TI_TM" %in% names(Mt) && any(!is.na(Mt$TI_TM) & nzchar(as.character(Mt$TI_TM)))) {
+          Mt$DE <- Mt$TI_TM
+          list(Mc = Mt, campo = "DE", origen = "TI (terminos extraidos de titulos)", minfreq = 5)
+        } else NULL
+      } else NULL
+    }, error = function(e) { reg$nota(sprintf("[%s] FCON fallo: %s", etiqueta, conditionMessage(e))); NULL })
+    if (!is.null(fcon_result)) {
+      Mc <- fcon_result$Mc; fcon_origen <- fcon_result$origen; fcon_minfreq <- fcon_result$minfreq
+      reg$nota(sprintf("[%s] FCON: DE ausente; usa %s (minfreq=%d)", etiqueta, fcon_origen, fcon_minfreq))
+    } else {
+      fcon_campo <- NULL
+      reg$nota(sprintf("[%s] DECLARADO: sin DE, AB ni TI validos; analisis conceptual omitido", etiqueta))
+    }
+  }
+
   resultados <- NULL
   reg$paso(paste(etiqueta, "biblioAnalysis"), function() { resultados <<- biblioAnalysis(M, sep = ";"); S <- summary(resultados, k = 25, pause = FALSE); capture.output(S, file = file.path(dir_tablas, "B00_resumen.txt")); write.csv(S$MainInformationDF, file.path(dir_tablas, "B01_informacion_principal.csv"), row.names = FALSE); assign(paste0("S_", etiqueta), S, envir = .GlobalEnv) })
   S <- get0(paste0("S_", etiqueta), envir = .GlobalEnv)
@@ -248,7 +279,7 @@ correr_bateria <- function(M, etiqueta, dir_tablas, dir_figuras, reg) {
     reg$paso(paste(etiqueta, "historiografia"), function() { h <- histNetwork(M, sep = ";"); png(file.path(dir_figuras, "B15_historiografia.png"), 2400, 1600, res = 300); on.exit(dev.off(), add = TRUE); histPlot(h, n = 20, label = TRUE) })
     reg$paso(paste(etiqueta, "RPYS"), function() { rp <- rpys(M, sep = ";", graph = FALSE); write.csv(rp$rpysTable, file.path(dir_tablas, "B16_rpys.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B16_rpys.png"), rp$spectroscopy, width = 9, height = 6, dpi = 300) })
   }
-  reg$paso(paste(etiqueta, "keywords/terminos"), function() {
+  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "keywords/terminos"), function() {
     if (tiene("DE")) {
       write.csv(S$MostRelKeywords[, 1:2], file.path(dir_tablas, "B09_top_keywords.csv"), row.names = FALSE)
       tk <- head(S$MostRelKeywords[, 1:2], 20); names(tk) <- c("Keyword", "Articles")
@@ -259,18 +290,20 @@ correr_bateria <- function(M, etiqueta, dir_tablas, dir_figuras, reg) {
       kgl <- tidyr::pivot_longer(kg, -Year, names_to = "keyword", values_to = "n")
       ggplot2::ggsave(file.path(dir_figuras, "B09c_crecimiento_keywords.png"), ggplot2::ggplot(kgl, ggplot2::aes(Year, n, color = keyword)) + ggplot2::geom_line(), width = 9, height = 6, dpi = 300)
     } else {
-      Mt <- termExtraction(M, Field = "TI_TM", stemming = FALSE, verbose = FALSE)
-      tabla <- sort(table(unlist(strsplit(Mt$TI_TM[!is.na(Mt$TI_TM)], ";"))), decreasing = TRUE)
+      # FCON: terminos extraidos de AB o TI ya copiados a Mc$DE
+      tabla <- sort(table(unlist(strsplit(Mc$DE[!is.na(Mc$DE) & nzchar(as.character(Mc$DE))], ";"))), decreasing = TRUE)
       tt <- data.frame(term = names(tabla), n = as.integer(tabla))[1:min(30, length(tabla)), ]
       write.csv(tt, file.path(dir_tablas, "B09_top_terminos.csv"), row.names = FALSE)
       ggplot2::ggsave(file.path(dir_figuras, "B09_top_terminos.png"), ggplot2::ggplot(head(tt, 20), ggplot2::aes(n, reorder(term, n))) + ggplot2::geom_col() + ggplot2::labs(x = "Documentos", y = NULL), width = 8, height = 7, dpi = 300)
+      GENERICOS <- c("PSILOCYBIN", "PSYCHEDELICS", "PSYCHEDELIC", "DEPRESSION", "ANXIETY")
+      write.csv(head(tt[!toupper(tt$term) %in% GENERICOS, ], 20), file.path(dir_tablas, "B09b_top_terminos_sin_genericos.csv"), row.names = FALSE)
     }
   })
-  reg$paso(paste(etiqueta, "temas tendencia"), function() { campo <- if (tiene("DE")) "DE" else "ID"; ft <- fieldByYear(M, field = campo, timespan = c(ANIO_MIN, ANIO_MAX), min.freq = 3, n.items = 5, graph = FALSE); write.csv(ft$df, file.path(dir_tablas, "B10_temas_tendencia.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B10_temas_tendencia.png"), ft$graph, width = 9, height = 6, dpi = 300) })
-  reg$paso(paste(etiqueta, "red coocurrencia"), function() { campo <- if (tiene("DE")) "keywords" else "keywords_plus"; Net <- biblioNetwork(M, analysis = "co-occurrences", network = campo, sep = ";"); png(file.path(dir_figuras, "B11_coocurrencia.png"), 2400, 2400, res = 300); on.exit(dev.off(), add = TRUE); networkPlot(Net, n = 50, Title = paste(etiqueta, "- co-occurrence"), type = "fruchterman", remove.isolates = TRUE, labelsize = 0.7, edges.min = 3) })
-  reg$paso(paste(etiqueta, "mapa tematico"), function() { Map <- thematicMap(M, field = if (tiene("DE")) "DE" else "ID", n = 250, minfreq = 5, stemming = FALSE, size = 0.5, repel = TRUE); write.csv(Map$words, file.path(dir_tablas, "B12_clusters_tematicos.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B12_mapa_tematico.png"), Map$map, width = 9, height = 7, dpi = 300) })
-  reg$paso(paste(etiqueta, "evolucion tematica"), function() { corte <- as.integer(round((ANIO_MIN + ANIO_MAX) / 2)); te <- thematicEvolution(M, field = if (tiene("DE")) "DE" else "ID", years = corte, n = 100, minFreq = 3); png(file.path(dir_figuras, "B12b_evolucion_tematica.png"), 2400, 1400, res = 300); on.exit(dev.off(), add = TRUE); plotThematicEvolution(te$Nodes, te$Edges) })
-  reg$paso(paste(etiqueta, "MCA"), function() { cs <- conceptualStructure(M, method = "MCA", field = if (tiene("DE")) "DE" else "ID", minDegree = 5, clust = 5, graph = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B13_MCA_terminos.png"), cs$graph_terms, width = 9, height = 7, dpi = 300); ggplot2::ggsave(file.path(dir_figuras, "B13b_MCA_dendrograma.png"), cs$graph_dendrogram, width = 9, height = 7, dpi = 300) })
+  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "temas tendencia"), function() { ft <- fieldByYear(Mc, field = fcon_campo, timespan = c(ANIO_MIN, ANIO_MAX), min.freq = 3, n.items = 5, graph = FALSE); write.csv(ft$df, file.path(dir_tablas, "B10_temas_tendencia.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B10_temas_tendencia.png"), ft$graph, width = 9, height = 6, dpi = 300) })
+  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "red coocurrencia"), function() { Net <- biblioNetwork(Mc, analysis = "co-occurrences", network = "keywords", sep = ";"); png(file.path(dir_figuras, "B11_coocurrencia.png"), 2400, 2400, res = 300); on.exit(dev.off(), add = TRUE); networkPlot(Net, n = 50, Title = paste(etiqueta, "- co-occurrence"), type = "fruchterman", remove.isolates = TRUE, labelsize = 0.7, edges.min = 3) })
+  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "mapa tematico"), function() { Map <- thematicMap(Mc, field = fcon_campo, n = 250, minfreq = fcon_minfreq, stemming = FALSE, size = 0.5, repel = TRUE); write.csv(Map$words, file.path(dir_tablas, "B12_clusters_tematicos.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B12_mapa_tematico.png"), Map$map, width = 9, height = 7, dpi = 300) })
+  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "evolucion tematica"), function() { corte <- as.integer(round((ANIO_MIN + ANIO_MAX) / 2)); te <- thematicEvolution(Mc, field = fcon_campo, years = corte, n = 100, minFreq = 3); png(file.path(dir_figuras, "B12b_evolucion_tematica.png"), 2400, 1400, res = 300); on.exit(dev.off(), add = TRUE); plotThematicEvolution(te$Nodes, te$Edges) })
+  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "MCA"), function() { cs <- conceptualStructure(Mc, method = "MCA", field = fcon_campo, minDegree = fcon_minfreq, clust = 5, graph = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B13_MCA_terminos.png"), cs$graph_terms, width = 9, height = 7, dpi = 300); ggplot2::ggsave(file.path(dir_figuras, "B13b_MCA_dendrograma.png"), cs$graph_dendrogram, width = 9, height = 7, dpi = 300) })
   if (tiene("C1")) {
     reg$paso(paste(etiqueta, "paises"), function() { write.csv(S$MostProdCountries, file.path(dir_tablas, "B17_paises_SCP_MCP.csv"), row.names = FALSE); write.csv(S$TCperCountries, file.path(dir_tablas, "B17b_paises_citas.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B17_paises.png"), ggplot2::ggplot(head(S$MostProdCountries, 20), ggplot2::aes(Articles, reorder(trimws(Country), Articles))) + ggplot2::geom_col() + ggplot2::labs(x = "Documentos", y = NULL), width = 8, height = 7, dpi = 300) })
     reg$paso(paste(etiqueta, "afiliaciones"), function() { M2 <- metaTagExtraction(M, Field = "AU_UN", sep = ";"); afi <- sort(table(unlist(strsplit(M2$AU_UN[!is.na(M2$AU_UN)], ";"))), decreasing = TRUE); write.csv(data.frame(afiliacion = names(afi), n = as.integer(afi))[1:min(20, length(afi)), ], file.path(dir_tablas, "B18_top_afiliaciones.csv"), row.names = FALSE) })
@@ -278,7 +311,7 @@ correr_bateria <- function(M, etiqueta, dir_tablas, dir_figuras, reg) {
     reg$paso(paste(etiqueta, "colaboracion instituciones"), function() { NetUni <- biblioNetwork(M, analysis = "collaboration", network = "universities", sep = ";"); png(file.path(dir_figuras, "B20_colaboracion_instituciones.png"), 2400, 2400, res = 300); on.exit(dev.off(), add = TRUE); networkPlot(NetUni, n = 30, Title = paste(etiqueta, "- institution collaboration"), type = "fruchterman", labelsize = 0.7) })
   }
   reg$paso(paste(etiqueta, "colaboracion autores"), function() { NetAu <- biblioNetwork(M, analysis = "collaboration", network = "authors", sep = ";"); png(file.path(dir_figuras, "B21_colaboracion_autores.png"), 2400, 2400, res = 300); on.exit(dev.off(), add = TRUE); networkPlot(NetAu, n = 40, Title = paste(etiqueta, "- author collaboration"), type = "fruchterman", labelsize = 0.7) })
-  reg$paso(paste(etiqueta, "three-field plot"), function() { if (!requireNamespace("htmlwidgets", quietly = TRUE)) install.packages("htmlwidgets"); tfp <- threeFieldsPlot(M, fields = c("AU", if (tiene("DE")) "DE" else "ID", "SO"), n = c(15, 15, 15)); htmlwidgets::saveWidget(tfp, file.path(dir_figuras, "B22_three_field_plot.html"), selfcontained = FALSE) })
+  if (!is.null(fcon_campo)) reg$paso(paste(etiqueta, "three-field plot"), function() { if (!requireNamespace("htmlwidgets", quietly = TRUE)) install.packages("htmlwidgets"); tfp <- threeFieldsPlot(Mc, fields = c("AU", fcon_campo, "SO"), n = c(15, 15, 15)); htmlwidgets::saveWidget(tfp, file.path(dir_figuras, "B22_three_field_plot.html"), selfcontained = FALSE) })
 }
 
 for (etiqueta in names(corpora)) correr_bateria(corpora[[etiqueta]], etiqueta, file.path(DIR_TABLAS, etiqueta), file.path(DIR_FIGURAS, etiqueta), REG)

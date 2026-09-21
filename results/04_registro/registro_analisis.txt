@@ -1,0 +1,20 @@
+Corrida: 2026-09-21 03:19:00 | Salidas: C:/Users/estef/OneDrive/Desktop/ARTICULO DE PSILOCIBINA/gitubn/psilocybin-bibliometrics-2026/results
+Ventana: 2022-2026
+Bib: C:\Users\estef\OneDrive\Desktop\ARTICULO DE PSILOCIBINA\gitubn\psilocybin-bibliometrics-2026\data\references_integrated.bib | Dedup CSV: C:\Users\estef\OneDrive\Desktop\ARTICULO DE PSILOCIBINA\gitubn\psilocybin-bibliometrics-2026\data\corpus_unique_tridatabase.csv
+V1 total corpus deduplicado: 2108
+V2 retractados: 1
+Fuera de ventana: 1
+V3 corpus unico (ya deduplicado por Python): 2108
+OK: figura F1
+OK: lectura .bib
+.bib leido: 2130 registros
+[bib] DECLARADO: faltan -> TC (citas), CR (referencias citadas), C1 (afiliaciones), DE (keywords de autor)
+Corpus .bib en ventana: 0 registros
+[bib] corpus 2022-2026: 0 registros
+[bib] DECLARADO: sin TC
+[bib] DECLARADO: sin CR
+[bib] DECLARADO: sin C1
+[bib] DECLARADO: sin DE, AB ni TI validos; analisis conceptual omitido
+DECLARADO, fallo en 'bib biblioAnalysis': valor ausente donde TRUE/FALSE es necesario
+DECLARADO, fallo en 'bib colaboracion autores': [38;5;232minvalid indexing[39m
+FIN. Todo en C:/Users/estef/OneDrive/Desktop/ARTICULO DE PSILOCIBINA/gitubn/psilocybin-bibliometrics-2026/results; detalle en 04_registro.

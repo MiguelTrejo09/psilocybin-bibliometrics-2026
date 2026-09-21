@@ -63,6 +63,14 @@ def source_fields(source, fields):
     return output
 
 
+STANDARD_TAGS = ("AU", "TI", "AB", "PY", "SO", "DT", "DE", "ID", "C1", "RP", "CR", "TC", "DI", "UT")
+
+
+def standard_tags(**values):
+    """Build the requested source-independent fields, including empty ones."""
+    return {name: clean(values.get(name, "")) for name in STANDARD_TAGS}
+
+
 def ris_records(path):
     records = []
     current = {}
@@ -109,6 +117,22 @@ def parse_ris(path, source):
     output = []
     for record in ris_records(path):
         authors = record.get("AU", [])
+        tags = standard_tags(
+            AU="; ".join(clean(value) for value in authors if clean(value)),
+            TI=first(record, "TI", "T1"),
+            AB=first(record, "AB"),
+            PY=first(record, "PY"),
+            SO=first(record, "T2", "JO", "J2"),
+            DT=first(record, "M3", "TY"),
+            DE=join_values(record, "DE"),
+            ID=join_values(record, "ID"),
+            C1=join_values(record, "C1"),
+            RP=join_values(record, "RP"),
+            CR=join_values(record, "CR"),
+            TC=first(record, "TC"),
+            DI=norm_doi(first(record, "DO", "DI")),
+            UT=first(record, "UT"),
+        )
         output.append(
             {
                 "source": source,
@@ -130,6 +154,7 @@ def parse_ris(path, source):
                 "issn": join_values(record, "SN", separator=", "),
                 "pmid": first(record, "PMID"),
                 "document_type": first(record, "M3", "TY"),
+                "tags": tags,
                 "extra": source_fields("wos", record.get("_raw", {})),
             }
         )
@@ -150,6 +175,22 @@ def parse_scopus(path):
         reader = csv.DictReader(handle)
         for row in reader:
             fields = {name: value for name, value in row.items() if name}
+            tags = standard_tags(
+                AU=row.get("Authors"),
+                TI=row.get("Title"),
+                AB=row.get("Abstract"),
+                PY=row.get("Year"),
+                SO=row.get("Source title"),
+                DT=row.get("Document Type"),
+                DE=row.get("Author Keywords"),
+                ID=row.get("Index Keywords"),
+                C1=row.get("Affiliations"),
+                RP=row.get("Correspondence Address"),
+                CR=row.get("References"),
+                TC=row.get("Cited by"),
+                DI=norm_doi(row.get("DOI")),
+                UT=row.get("EID"),
+            )
             output.append(
                 {
                     "source": "Scopus",
@@ -181,6 +222,7 @@ def parse_scopus(path):
                     "issn": clean(row.get("ISSN")),
                     "pmid": clean(row.get("PubMed ID")),
                     "document_type": clean(row.get("Document Type")),
+                    "tags": tags,
                     "extra": source_fields("scopus", fields),
                 }
             )
@@ -200,6 +242,15 @@ def parse_pubmed(path):
     with path.open(encoding="utf-8-sig", newline="") as handle:
         for row in csv.DictReader(handle):
             fields = {name: value for name, value in row.items() if name}
+            tags = standard_tags(
+                AU=row.get("Authors"),
+                TI=row.get("Title"),
+                PY=row.get("Publication Year"),
+                SO=row.get("Journal/Book"),
+                DT="Journal Article",
+                DI=norm_doi(row.get("DOI")),
+                UT=row.get("PMID"),
+            )
             citation = clean(row.get("Citation"))
             pages = ""
             match = re.search(r";\d+(?:\(\d+\))?:(\d+(?:-\d+)?|[A-Za-z0-9-]+)", citation)
@@ -226,6 +277,7 @@ def parse_pubmed(path):
                     "issn": "",
                     "pmid": clean(row.get("PMID")),
                     "document_type": "Journal Article",
+                    "tags": tags,
                     "extra": source_fields("pubmed", fields),
                 }
             )
@@ -263,6 +315,9 @@ def merge_records(records):
                 target[field] = record[field]
         if len(record["authors"]) > len(target["authors"]):
             target["authors"] = record["authors"]
+        for name, value in record.get("tags", {}).items():
+            if not target.setdefault("tags", {}).get(name) and value:
+                target["tags"][name] = value
         for name, value in record.get("extra", {}).items():
             if not value:
                 continue
@@ -308,6 +363,7 @@ def to_bibtex(record, used):
         else "article"
     )
     fields = [
+        *record.get("tags", standard_tags()).items(),
         ("author", " and ".join(record["authors"])),
         ("title", record["title"]),
         ("journal", record["journal"]),

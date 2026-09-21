@@ -1,6 +1,6 @@
 # Bibliometric analysis body for the psilocybin corpus
-# Bateria bibliometrix B01-B22 sobre Scopus, WoS, PubMed y fusion 3 bases
-# PubMed acepta CSV o MEDLINE (.txt/.nbib)
+# Bateria bibliometrix B01-B22 sobre un archivo .bib integrado y un CSV ya deduplicado
+# La deduplicacion se realiza externamente con un script en Python
 
 suppressPackageStartupMessages({
   paquetes <- c("bibliometrix", "dplyr", "ggplot2", "tidyr")
@@ -33,197 +33,209 @@ seleccionar_carpeta <- function(mensaje, default = getwd()) {
 args <- commandArgs(trailingOnly = TRUE)
 parse_flag_multi <- function(flag, args) { i <- which(args == flag); if (length(i) == 0) return(character(0)); vals <- character(0); j <- i + 1; while (j <= length(args) && !startsWith(args[j], "--")) { vals <- c(vals, args[j]); j <- j + 1 }; vals }
 parse_flag_one <- function(flag, args, default = NA_character_) { v <- parse_flag_multi(flag, args); if (length(v) == 0) default else v[1] }
-repo_root <- "."; raw_dir <- file.path(repo_root, "raw")
+repo_root <- "."
 interactivo <- length(args) == 0 && interactive()
 if (interactivo) {
   CARPETA_DESTINO <- seleccionar_carpeta("Carpeta donde se guardaran los resultados", getwd())
-  wos_paths <- seleccionar_archivos("Archivo(s) de WoS (RIS o Plain Text)", multi = TRUE)
-  scopus_paths <- seleccionar_archivos("Archivo(s) CSV de Scopus", multi = TRUE)
-  pubmed_paths <- seleccionar_archivos("Archivo(s) de PubMed (CSV, MEDLINE .txt o .nbib)", multi = TRUE)
+  bib_path <- seleccionar_archivos("Archivo .bib integrado (BibTeX)", multi = FALSE)
+  dedup_path <- seleccionar_archivos("CSV ya deduplicado (corpus_unique_*.csv)", multi = FALSE)
   ANIO_MIN <- 2022L; ANIO_MAX <- 2026L
 } else {
   CARPETA_DESTINO <- parse_flag_one("--out", args, repo_root)
-  wos_paths <- parse_flag_multi("--wos", args); scopus_paths <- parse_flag_multi("--scopus", args); pubmed_paths <- parse_flag_multi("--pubmed", args)
+  bib_path <- parse_flag_one("--bib", args)
+  dedup_path <- parse_flag_one("--dedup", args)
   ventana <- parse_flag_multi("--ventana", args)
   ANIO_MIN <- if (length(ventana) >= 1) as.integer(ventana[1]) else 2022L
   ANIO_MAX <- if (length(ventana) >= 2) as.integer(ventana[2]) else 2026L
-  if (length(wos_paths) == 0) wos_paths <- list.files(raw_dir, pattern = "\\..(ris|txt|enw)$", full.names = TRUE, ignore.case = TRUE)
-  if (length(scopus_paths) == 0 && file.exists(file.path(raw_dir, "scopus.csv"))) scopus_paths <- file.path(raw_dir, "scopus.csv")
-  if (length(pubmed_paths) == 0) { pubmed_paths <- list.files(raw_dir, pattern = "\\..(csv|txt|nbib)$", full.names = TRUE, ignore.case = TRUE); pubmed_paths <- pubmed_paths[!basename(pubmed_paths) %in% c("scopus.csv")] }
+  if (is.na(bib_path)) bib_path <- file.path(repo_root, "..", "data", "references_integrated.bib")
+  if (is.na(dedup_path)) dedup_path <- file.path(repo_root, "..", "data", "corpus_unique_tridatabase.csv")
 }
 DIR_VERIF <- file.path(CARPETA_DESTINO, "01_verificacion"); DIR_TABLAS <- file.path(CARPETA_DESTINO, "02_tablas"); DIR_FIGURAS <- file.path(CARPETA_DESTINO, "03_figuras"); DIR_LOG <- file.path(CARPETA_DESTINO, "04_registro")
 invisible(lapply(list(DIR_VERIF, DIR_TABLAS, DIR_FIGURAS, DIR_LOG), dir.create, recursive = TRUE, showWarnings = FALSE))
 REG <- nuevo_registro()
 REG$nota(sprintf("Corrida: %s | Salidas: %s", format(Sys.time()), CARPETA_DESTINO))
 REG$nota(sprintf("Ventana: %d-%d", ANIO_MIN, ANIO_MAX))
-if (length(wos_paths) == 0 && length(scopus_paths) == 0 && length(pubmed_paths) == 0) stop("No se proporciono ningun archivo crudo")
+REG$nota(sprintf("Bib: %s | Dedup CSV: %s", bib_path, dedup_path))
+if (!file.exists(bib_path)) stop("No se encontro el archivo .bib: ", bib_path)
+if (!file.exists(dedup_path)) stop("No se encontro el CSV deduplicado: ", dedup_path)
 
-# Lectura RIS y MEDLINE
-read_ris_records <- function(path) {
-  lines <- readLines(path, warn = FALSE, encoding = "UTF-8"); lines <- gsub("^\\.feff", "", lines)
-  records <- split(lines, cumsum(grepl("^ER\\s+-\\s*$", lines)))
-  rows <- lapply(records, function(block) {
-    block <- block[!is.na(block) & nzchar(block)]; if (length(block) == 0L) return(list())
-    current_tag <- NULL; out <- list()
-    for (line in block) {
-      if (grepl("^ER\\s+-\\s*$", line)) next
-      if (grepl("^\\s{2,}", line)) { if (!is.null(current_tag) && nzchar(trimws(line))) out[[current_tag]] <- paste(c(out[[current_tag]], trimws(line)), collapse = " "); next }
-      if (grepl("^[A-Z0-9]{2,}\\s+-", line)) { tag <- trimws(substr(line, 1, 3)); value <- trimws(sub("^[A-Z0-9]{2,}\\s+-\\s*", "", line)); current_tag <- tag; out[[tag]] <- if (!is.null(out[[tag]])) paste(c(out[[tag]], value), collapse = "; ") else value }
-    }
-    out
-  })
-  rows <- Filter(function(x) length(x) > 0L, rows); if (length(rows) == 0L) return(data.frame())
-  fields <- sort(unique(unlist(lapply(rows, names), use.names = FALSE)))
-  columns <- lapply(fields, function(field) vapply(rows, function(rec) if (is.null(rec[[field]])) "" else as.character(rec[[field]]), character(1)))
-  names(columns) <- fields; data.frame(columns, stringsAsFactors = FALSE)
-}
-read_medline_records <- function(path) {
-  lines <- readLines(path, warn = FALSE, encoding = "UTF-8"); lines <- gsub("^\\.feff", "", lines)
-  records <- split(lines, cumsum(grepl("^PMID-", lines))); records <- records[names(records) != "0"]
-  rows <- lapply(records, function(block) {
-    block <- block[nzchar(block)]; if (length(block) == 0L) return(list())
-    current_tag <- NULL; out <- list()
-    for (line in block) {
-      if (grepl("^[A-Z]{2,4}\\s*-\\s", line)) { tag <- trimws(sub("-.*$", "", substr(line, 1, 5))); value <- trimws(sub("^[A-Z0-9]{2,4}\\s*-\\s*", "", line)); current_tag <- tag; out[[tag]] <- if (!is.null(out[[tag]])) paste(c(out[[tag]], value), collapse = "; ") else value }
-      else if (grepl("^\\s{4,}", line) && !is.null(current_tag)) out[[current_tag]] <- paste(c(out[[current_tag]], trimws(line)), collapse = " ")
-    }
-    out
-  })
-  rows <- Filter(function(x) length(x) > 0L, rows); if (length(rows) == 0L) return(data.frame())
-  fields <- sort(unique(unlist(lapply(rows, names), use.names = FALSE)))
-  columns <- lapply(fields, function(field) vapply(rows, function(rec) if (is.null(rec[[field]])) "" else as.character(rec[[field]]), character(1)))
-  names(columns) <- fields; data.frame(columns, stringsAsFactors = FALSE)
-}
-extraer_doi_pubmed <- function(x) vapply(seq_along(x), function(i) { mi <- regmatches(x[i], regexpr("10\\..[0-9]{4,9}/[^ ;\\.[]+", x[i])); if (length(mi) == 0 || !nzchar(mi)) NA_character_ else mi }, character(1))
-# Lectura minima (V1-V3)
-read_wos_min <- function(paths) {
-  frames <- Filter(function(df) nrow(df) > 0, lapply(paths, read_ris_records))
-  if (length(frames) == 0L) return(data.frame())
-  all_fields <- sort(unique(unlist(lapply(frames, names), use.names = FALSE)))
-  frames <- lapply(frames, function(df) { for (f in setdiff(all_fields, names(df))) df[[f]] <- ""; df[, all_fields, drop = FALSE] })
-  wos <- do.call(rbind, frames)
-  data.frame(source = "WOS", title = if ("TI" %in% names(wos)) wos$TI else "", year = if ("PY" %in% names(wos)) wos$PY else if ("Y1" %in% names(wos)) substr(wos$Y1, 1, 4) else "", doi = if ("DO" %in% names(wos)) wos$DO else if ("DI" %in% names(wos)) wos$DI else "", document_type = if ("M3" %in% names(wos)) wos$M3 else if ("TY" %in% names(wos)) wos$TY else "", stringsAsFactors = FALSE)
-}
-read_scopus_min <- function(paths) {
-  paths <- paths[file.exists(paths)]; if (length(paths) == 0L) return(data.frame())
-  frames <- lapply(paths, function(p) read.csv(p, header = TRUE, stringsAsFactors = FALSE, fileEncoding = "UTF-8-BOM"))
-  scopus <- do.call(dplyr::bind_rows, frames)
-  keep <- intersect(c("Title", "Year", "DOI", "Document.Type"), names(scopus))
-  if (length(keep) == 0L) return(data.frame())
-  data.frame(source = "SCOPUS", title = if ("Title" %in% names(scopus)) scopus$Title else "", year = if ("Year" %in% names(scopus)) as.character(scopus$Year) else "", doi = if ("DOI" %in% names(scopus)) scopus$DOI else "", document_type = if ("Document.Type" %in% names(scopus)) scopus$Document.Type else "", stringsAsFactors = FALSE)
-}
-read_pubmed_min <- function(paths) {
-  paths <- paths[file.exists(paths)]; if (length(paths) == 0L) return(data.frame())
-  es_medline <- grepl("\\..(txt|nbib)$", paths, ignore.case = TRUE)
-  csv_out <- data.frame()
-  if (any(!es_medline)) {
-    csv_frames <- lapply(paths[!es_medline], function(p) read.csv(p, header = TRUE, stringsAsFactors = FALSE, fileEncoding = "UTF-8-BOM"))
-    pubmed <- do.call(dplyr::bind_rows, csv_frames)
-    if (all(c("Title", "DOI") %in% names(pubmed))) csv_out <- data.frame(source = "PUBMED", title = pubmed$Title, year = if ("Publication.Year" %in% names(pubmed)) as.character(pubmed$Publication.Year) else NA, doi = pubmed$DOI, document_type = if ("Journal.Book" %in% names(pubmed)) pubmed$Journal.Book else "", stringsAsFactors = FALSE)
-  }
-  medline_out <- data.frame()
-  if (any(es_medline)) {
-    medline_frames <- Filter(function(df) nrow(df) > 0, lapply(paths[es_medline], read_medline_records))
-    if (length(medline_frames) > 0) {
-      all_fields <- sort(unique(unlist(lapply(medline_frames, names), use.names = FALSE)))
-      medline_frames <- lapply(medline_frames, function(df) { for (f in setdiff(all_fields, names(df))) df[[f]] <- ""; df[, all_fields, drop = FALSE] })
-      pm <- do.call(rbind, medline_frames)
-      medline_out <- data.frame(source = "PUBMED", title = if ("TI" %in% names(pm)) pm$TI else "", year = if ("DP" %in% names(pm)) substr(pm$DP, 1, 4) else "", doi = if ("AID" %in% names(pm)) extraer_doi_pubmed(pm$AID) else if ("LID" %in% names(pm)) extraer_doi_pubmed(pm$LID) else NA_character_, document_type = if ("PT" %in% names(pm)) pm$PT else "", stringsAsFactors = FALSE)
-    }
-  }
-  dplyr::bind_rows(csv_out, medline_out)
-}
+# ---------------------------------------------------------------------------
+# Lectura del CSV ya deduplicado (V1-V3)
+# ---------------------------------------------------------------------------
+corpus_unico <- read.csv(dedup_path, header = TRUE, stringsAsFactors = FALSE, fileEncoding = "UTF-8-BOM", check.names = FALSE)
+corpus_unico$doi_n <- normalize_doi(corpus_unico$doi)
+corpus_unico$title_n <- normalize_title(corpus_unico$title)
+corpus_unico$year_num <- suppressWarnings(as.integer(substr(as.character(corpus_unico$year), 1, 4)))
 
-wos_min <- read_wos_min(wos_paths); scopus_min <- read_scopus_min(scopus_paths); pubmed_min <- read_pubmed_min(pubmed_paths)
-crudo <- dplyr::bind_rows(if (nrow(wos_min) > 0) wos_min, if (nrow(scopus_min) > 0) scopus_min, if (nrow(pubmed_min) > 0) pubmed_min) %>%
-  dplyr::mutate(doi_n = normalize_doi(doi), title_n = normalize_title(title), year_num = suppressWarnings(as.integer(substr(as.character(year), 1, 4))))
-
-# V1-V3
-v1 <- crudo %>% dplyr::count(source, name = "n_R"); write.csv(v1, file.path(DIR_VERIF, "V1_conteos_crudos.csv"), row.names = FALSE); REG$nota(paste("V1 total crudos:", nrow(crudo)))
-v2 <- crudo %>% dplyr::filter(doi_n %in% RETRACTED) %>% dplyr::select(source, title, year, doi, document_type); write.csv(v2, file.path(DIR_VERIF, "V2_retractados_localizados.csv"), row.names = FALSE); REG$nota(paste("V2 retractados:", nrow(v2)))
-crudo_ventana <- crudo %>% dplyr::filter(!doi_n %in% RETRACTED)
-v2b <- crudo_ventana %>% dplyr::filter(is.na(year_num) | year_num < ANIO_MIN | year_num > ANIO_MAX) %>% dplyr::count(source, year = year_num, name = "n"); write.csv(v2b, file.path(DIR_VERIF, "V2b_fuera_de_ventana.csv"), row.names = FALSE); REG$nota(paste("Fuera de ventana:", sum(v2b$n)))
-fuentes <- sort(unique(crudo_ventana$source))
-v2c <- outer(fuentes, fuentes, Vectorize(function(a, b) { da <- crudo_ventana$doi_n[crudo_ventana$source == a]; da <- da[!is.na(da)]; db <- crudo_ventana$doi_n[crudo_ventana$source == b]; db <- db[!is.na(db)]; length(intersect(da, db)) })); dimnames(v2c) <- list(fuentes, fuentes); write.csv(v2c, file.path(DIR_VERIF, "V2c_solapamiento_DOI_entre_bases.csv"))
-corpus_ventana <- crudo_ventana %>% dplyr::filter(!is.na(year_num), year_num >= ANIO_MIN, year_num <= ANIO_MAX)
-deduplicate_priority <- function(df, orden = c("WOS", "SCOPUS", "PUBMED")) {
-  seen_dois <- character(0); seen_titles <- character(0); out <- list()
-  for (src in orden) { frame <- df[df$source == src, , drop = FALSE]; if (nrow(frame) == 0L) next; keep <- rep(TRUE, nrow(frame)); for (i in seq_len(nrow(frame))) { d <- frame$doi_n[i]; t <- frame$title_n[i]; if ((!is.na(d) && d %in% seen_dois) || (!is.na(t) && t %in% seen_titles)) keep[i] <- FALSE else { if (!is.na(d)) seen_dois <- c(seen_dois, d); if (!is.na(t)) seen_titles <- c(seen_titles, t) } }; out[[src]] <- frame[keep, , drop = FALSE] }
-  do.call(rbind, out)
-}
-corpus_unico <- deduplicate_priority(corpus_ventana)
-write.csv(corpus_unico %>% dplyr::select(source, title, year = year_num, doi = doi_n, document_type), file.path(DIR_TABLAS, sprintf("corpus_unico_%dbases_%d-%d.csv", length(fuentes), ANIO_MIN, ANIO_MAX)), row.names = FALSE)
-v3 <- corpus_unico %>% dplyr::count(source, name = "aporte_unico"); write.csv(v3, file.path(DIR_VERIF, "V3_aporte_unico_por_base.csv"), row.names = FALSE); REG$nota(paste("V3 corpus unico:", nrow(corpus_unico)))
+v1 <- corpus_unico %>% dplyr::count(source, name = "n_R"); write.csv(v1, file.path(DIR_VERIF, "V1_conteos_crudos.csv"), row.names = FALSE); REG$nota(paste("V1 total corpus deduplicado:", nrow(corpus_unico)))
+v2 <- corpus_unico %>% dplyr::filter(doi_n %in% RETRACTED) %>% dplyr::select(source, title, year, doi, document_type); write.csv(v2, file.path(DIR_VERIF, "V2_retractados_localizados.csv"), row.names = FALSE); REG$nota(paste("V2 retractados:", nrow(v2)))
+v2b <- corpus_unico %>% dplyr::filter(is.na(year_num) | year_num < ANIO_MIN | year_num > ANIO_MAX) %>% dplyr::count(source, year = year_num, name = "n"); write.csv(v2b, file.path(DIR_VERIF, "V2b_fuera_de_ventana.csv"), row.names = FALSE); REG$nota(paste("Fuera de ventana:", sum(v2b$n)))
+fuentes <- sort(unique(corpus_unico$source))
+v2c <- outer(fuentes, fuentes, Vectorize(function(a, b) { da <- corpus_unico$doi_n[corpus_unico$source == a]; da <- da[!is.na(da)]; db <- corpus_unico$doi_n[corpus_unico$source == b]; db <- db[!is.na(db)]; length(intersect(da, db)) })); dimnames(v2c) <- list(fuentes, fuentes); write.csv(v2c, file.path(DIR_VERIF, "V2c_solapamiento_DOI_entre_bases.csv"))
+v3 <- corpus_unico %>% dplyr::count(source, name = "aporte_unico"); write.csv(v3, file.path(DIR_VERIF, "V3_aporte_unico_por_base.csv"), row.names = FALSE); REG$nota(paste("V3 corpus unico (ya deduplicado por Python):", nrow(corpus_unico)))
 t1 <- corpus_unico %>% dplyr::count(year = year_num, name = "Documents") %>% dplyr::arrange(year); t1$crecimiento_pct <- c(NA, round(diff(t1$Documents) / head(t1$Documents, -1) * 100, 1))
 write.csv(t1, file.path(DIR_TABLAS, sprintf("T1_produccion_anual_corpus%dbases.csv", length(fuentes))), row.names = FALSE)
 t7 <- corpus_unico %>% dplyr::count(document_type, name = "Documents") %>% dplyr::arrange(dplyr::desc(Documents))
 write.csv(t7, file.path(DIR_TABLAS, sprintf("T7_tipos_documento_corpus%dbases.csv", length(fuentes))), row.names = FALSE)
 REG$paso("figura F1", function() ggplot2::ggsave(file.path(DIR_FIGURAS, sprintf("F1_produccion_anual_corpus%dbases.png", length(fuentes))), ggplot2::ggplot(t1, ggplot2::aes(year, Documents)) + ggplot2::geom_line() + ggplot2::geom_point() + ggplot2::labs(x = "Ano", y = "Documentos"), width = 8, height = 5, dpi = 300))
-# Construccion de M para bibliometrix
-construir_M_scopus <- function(paths) { paths <- paths[file.exists(paths)]; if (length(paths) == 0) return(NULL); convert2df(paths, dbsource = "scopus", format = "csv") }
-construir_M_wos <- function(paths) {
-  paths <- paths[file.exists(paths)]; if (length(paths) == 0) return(list(M = NULL, campos_faltantes = character(0)))
-  es_txt <- grepl("\\..txt$", paths, ignore.case = TRUE)
-  if (all(es_txt)) { M <- convert2df(paths, dbsource = "wos", format = "plaintext"); return(list(M = M, campos_faltantes = character(0))) }
-  frames <- Filter(function(df) nrow(df) > 0, lapply(paths, read_ris_records))
-  if (length(frames) == 0) return(list(M = NULL, campos_faltantes = character(0)))
-  all_fields <- sort(unique(unlist(lapply(frames, names), use.names = FALSE)))
-  frames <- lapply(frames, function(df) { for (f in setdiff(all_fields, names(df))) df[[f]] <- ""; df[, all_fields, drop = FALSE] })
-  r <- do.call(rbind, frames)
-  formatear_autor <- function(a) { partes <- strsplit(a, ",")[[1]]; apellido <- toupper(trimws(partes[1])); inicial <- if (length(partes) > 1) toupper(substr(trimws(partes[2]), 1, 1)) else ""; trimws(paste(apellido, inicial)) }
-  autores_campo <- function(x) { if (!nzchar(x)) return(NA_character_); autores <- strsplit(x, ";")[[1]]; paste(vapply(autores, formatear_autor, character(1)), collapse = ";") }
-  M <- data.frame(AU = vapply(if ("AU" %in% names(r)) r$AU else rep("", nrow(r)), autores_campo, character(1)), TI = if ("TI" %in% names(r)) toupper(r$TI) else "", SO = if ("T2" %in% names(r)) toupper(r$T2) else if ("JO" %in% names(r)) toupper(r$JO) else "", DT = if ("TY" %in% names(r)) r$TY else "", DE = if ("KW" %in% names(r)) toupper(r$KW) else NA_character_, AB = if ("AB" %in% names(r)) r$AB else NA_character_, PY = suppressWarnings(as.integer(substr(if ("PY" %in% names(r)) r$PY else if ("Y1" %in% names(r)) r$Y1 else "", 1, 4))), DI = if ("DO" %in% names(r)) normalize_doi(r$DO) else if ("DI" %in% names(r)) normalize_doi(r$DI) else NA_character_, TC = NA_integer_, CR = NA_character_, C1 = NA_character_, ID = NA_character_, UT = paste0("WOSRIS-", seq_len(nrow(r))), DB = "WOSRIS", stringsAsFactors = FALSE)
-  campos_faltantes <- c("TC (citas)", "CR (referencias citadas)", "C1 (afiliaciones)")
-  if (all(is.na(M$DE) | !nzchar(M$DE))) campos_faltantes <- c(campos_faltantes, "DE (keywords de autor)")
-  list(M = M, campos_faltantes = campos_faltantes)
-}
-construir_M_pubmed <- function(paths) {
-  paths <- paths[file.exists(paths)]; if (length(paths) == 0) return(list(M = NULL, campos_faltantes = character(0)))
-  es_medline <- grepl("\\..(txt|nbib)$", paths, ignore.case = TRUE)
-  if (any(es_medline)) { M <- tryCatch(convert2df(paths[es_medline], dbsource = "pubmed", format = "pubmed"), error = function(e) { REG$nota(paste("[pubmed] convert2df fallo:", conditionMessage(e))); NULL }); if (!is.null(M)) return(list(M = M, campos_faltantes = character(0))) }
-  csv_out <- data.frame()
-  if (any(!es_medline)) {
-    csv_frames <- lapply(paths[!es_medline], function(p) read.csv(p, header = TRUE, stringsAsFactors = FALSE, fileEncoding = "UTF-8-BOM"))
-    pubmed <- do.call(dplyr::bind_rows, csv_frames)
-    if (all(c("Title", "DOI") %in% names(pubmed))) csv_out <- data.frame(AU = if ("Authors" %in% names(pubmed)) pubmed$Authors else NA_character_, TI = toupper(pubmed$Title), SO = if ("Journal.Book" %in% names(pubmed)) toupper(pubmed$Journal.Book) else "", DT = if ("Type" %in% names(pubmed)) pubmed$Type else "", DE = NA_character_, AB = if ("Abstract" %in% names(pubmed)) pubmed$Abstract else NA_character_, PY = suppressWarnings(as.integer(if ("Publication.Year" %in% names(pubmed)) pubmed$Publication.Year else NA)), DI = normalize_doi(pubmed$DOI), TC = NA_integer_, CR = NA_character_, C1 = NA_character_, ID = NA_character_, UT = paste0("PMCSV-", seq_len(nrow(pubmed))), DB = "PMCSV", stringsAsFactors = FALSE)
-  }
-  med_out <- data.frame()
-  if (any(es_medline)) {
-    medline_frames <- Filter(function(df) nrow(df) > 0, lapply(paths[es_medline], read_medline_records))
-    if (length(medline_frames) > 0) {
-      all_fields <- sort(unique(unlist(lapply(medline_frames, names), use.names = FALSE)))
-      medline_frames <- lapply(medline_frames, function(df) { for (f in setdiff(all_fields, names(df))) df[[f]] <- ""; df[, all_fields, drop = FALSE] })
-      pm <- do.call(rbind, medline_frames)
-      fa <- function(a) { if (!nzchar(a)) return(NA_character_); p <- strsplit(a, ",")[[1]]; ap <- toupper(trimws(p[1])); inic <- if (length(p) > 1) toupper(substr(trimws(p[2]), 1, 1)) else ""; trimws(paste(ap, inic)) }
-      af <- function(x) { if (!nzchar(x)) return(NA_character_); au <- strsplit(x, ";")[[1]]; paste(vapply(au, fa, character(1)), collapse = ";") }
-      med_out <- data.frame(AU = vapply(if ("AU" %in% names(pm)) pm$AU else rep("", nrow(pm)), af, character(1)), TI = if ("TI" %in% names(pm)) toupper(pm$TI) else "", SO = if ("JT" %in% names(pm)) toupper(pm$JT) else if ("TA" %in% names(pm)) toupper(pm$TA) else "", DT = if ("PT" %in% names(pm)) pm$PT else "", DE = if ("OT" %in% names(pm)) toupper(pm$OT) else NA_character_, AB = if ("AB" %in% names(pm)) pm$AB else NA_character_, PY = suppressWarnings(as.integer(substr(if ("DP" %in% names(pm)) pm$DP else if ("PY" %in% names(pm)) pm$PY else "", 1, 4))), DI = if ("AID" %in% names(pm)) extraer_doi_pubmed(pm$AID) else if ("LID" %in% names(pm)) extraer_doi_pubmed(pm$LID) else NA_character_, TC = NA_integer_, CR = NA_character_, C1 = NA_character_, ID = NA_character_, UT = paste0("PMED-", seq_len(nrow(pm))), DB = "PMED", stringsAsFactors = FALSE)
+
+# ---------------------------------------------------------------------------
+# Lectura del archivo .bib con parser personalizado
+# ---------------------------------------------------------------------------
+# bibliometrix::convert2df falla con bib2df para este .bib; se usa parser propio
+# que produce un data frame con las columnas que bibliometrix espera.
+read_bib_custom <- function(path) {
+  lines <- readLines(path, warn = FALSE, encoding = "UTF-8")
+  lines <- gsub("^\ufeff", "", lines) # BOM
+
+  entry_starts <- which(substr(lines, 1, 1) == "@")
+  if (length(entry_starts) == 0L) return(data.frame())
+  entry_ends <- c(entry_starts[-1] - 1L, length(lines))
+  entries <- mapply(function(s, e) lines[s:e], entry_starts, entry_ends, SIMPLIFY = FALSE, USE.NAMES = FALSE)
+
+  parse_entry <- function(block) {
+    first <- block[1]
+    entry_type <- tolower(sub("^@([a-zA-Z]+)\\s*\\{.*$", "\\1", first))
+    text <- paste(block, collapse = "\n")
+    # Quitar la primera linea (@type{key,)
+    text <- sub("^@[a-zA-Z]+\\s*\\{[^,]*,", "", text)
+    # Quitar el } final
+    text <- sub("\\}\\s*$", "", text)
+
+    fields <- list()
+    pos <- 1
+    n <- nchar(text)
+    while (pos <= n) {
+      m <- regexpr("([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*", text, perl = TRUE)
+      if (m == -1) break
+      field_name <- tolower(regmatches(text, m))
+      text <- substring(text, m + attr(m, "match.length"))
+      n <- nchar(text)
+      if (n == 0) break
+
+      if (substr(text, 1, 1) == "{") {
+        # Llaves balanceadas
+        chars <- strsplit(text, "")[[1]]
+        depth <- 0; end <- NA
+        for (i in seq_along(chars)) {
+          if (chars[i] == "{") depth <- depth + 1
+          else if (chars[i] == "}") { depth <- depth - 1; if (depth == 0) { end <- i; break } }
+        }
+        if (is.na(end)) { value <- substring(text, 2); text <- "" }
+        else { value <- substring(text, 2, end - 1); text <- substring(text, end + 1) }
+      } else if (substr(text, 1, 1) == '"') {
+        rest <- substring(text, 2)
+        end <- regexpr('"', rest)
+        if (end == -1) { value <- rest; text <- "" }
+        else { value <- substring(rest, 1, end - 1); text <- substring(rest, end + 1) }
+      } else {
+        end <- regexpr(",", text)
+        if (end == -1) { value <- trimws(text); text <- "" }
+        else { value <- trimws(substring(text, 1, end - 1)); text <- substring(text, end + 1) }
+      }
+      value <- gsub("[\r\n]+", " ", value)
+      value <- trimws(value)
+      if (!field_name %in% names(fields)) fields[[field_name]] <- value
+      # Avanzar hasta la siguiente coma
+      comma <- regexpr(",", text)
+      if (comma == -1) break
+      text <- substring(text, comma + 1)
+      n <- nchar(text)
+      pos <- 1
     }
+    fields$entry_type <- entry_type
+    fields
   }
-  M <- dplyr::bind_rows(csv_out, med_out)
-  if (nrow(M) == 0) return(list(M = NULL, campos_faltantes = character(0)))
-  cf <- c("TC (citas)", "CR (referencias citadas)", "C1 (afiliaciones)")
-  if (all(is.na(M$DE) | !nzchar(M$DE))) cf <- c(cf, "DE (keywords de autor)")
-  list(M = M, campos_faltantes = cf)
+
+  parsed <- lapply(entries, parse_entry)
+  get_field <- function(rec, field) { v <- rec[[field]]; if (is.null(v)) NA_character_ else v }
+
+  df <- data.frame(
+    AU = vapply(parsed, get_field, "author", character(1)),
+    TI = vapply(parsed, get_field, "title", character(1)),
+    SO = vapply(parsed, get_field, "journal", character(1)),
+    DE = vapply(parsed, get_field, "keywords", character(1)),
+    AB = vapply(parsed, get_field, "abstract", character(1)),
+    PY = suppressWarnings(as.integer(vapply(parsed, get_field, "year", character(1)))),
+    DI = vapply(parsed, get_field, "doi", character(1)),
+    DT = vapply(parsed, get_field, "entry_type", character(1)),
+    UT = paste0("BIB-", seq_along(parsed)),
+    stringsAsFactors = FALSE
+  )
+
+  # Formatear AU al estilo bibliometrix: "Apellido, Inicial; Apellido2, Inicial2"
+  fa <- function(a) {
+    if (is.na(a) || !nzchar(a)) return(NA_character_)
+    authors <- strsplit(a, "\\s+and\\s+")[[1]]
+    fmt <- function(name) {
+      name <- trimws(name)
+      if (grepl(",", name)) {
+        partes <- strsplit(name, ",")[[1]]
+        apellido <- trimws(partes[1])
+        if (length(partes) > 1) {
+          inicial <- toupper(substr(trimws(partes[2]), 1, 1))
+          paste0(apellido, " ", inicial)
+        } else apellido
+      } else {
+        partes <- strsplit(name, "\\s+")[[1]]
+        if (length(partes) >= 2) {
+          apellido <- partes[length(partes)]
+          inicial <- toupper(substr(partes[1], 1, 1))
+          paste0(apellido, " ", inicial)
+        } else name
+      }
+    }
+    paste(vapply(authors, fmt, character(1)), collapse = ";")
+  }
+  df$AU <- vapply(df$AU, fa, character(1))
+
+  df$TI <- toupper(df$TI)
+  df$SO <- toupper(df$SO)
+  df$DE <- toupper(df$DE)
+  df$DI <- normalize_doi(df$DI)
+
+  df$DT <- dplyr::case_when(
+    df$DT == "article" ~ "Article",
+    df$DT == "inproceedings" ~ "Conference Paper",
+    TRUE ~ tools::toTitleCase(df$DT)
+  )
+
+  # Campos no disponibles en el .bib
+  df$ID <- NA_character_   # Keywords Plus
+  df$C1 <- NA_character_   # Afiliaciones
+  df$CR <- NA_character_   # Referencias citadas
+  df$TC <- NA_integer_     # Times Cited
+  df$DB <- "BIBTEX"
+  df
 }
 
-M_scopus <- REG$paso("lectura Scopus", function() { m <- construir_M_scopus(scopus_paths); assign("M_scopus_res", m, envir = .GlobalEnv) }); M_scopus <- if (exists("M_scopus_res")) M_scopus_res else NULL
-wos_c <- REG$paso("lectura WoS", function() { w <- construir_M_wos(wos_paths); assign("wos_c_res", w, envir = .GlobalEnv) }); wos_c <- if (exists("wos_c_res")) wos_c_res else list(M = NULL, campos_faltantes = character(0)); M_wos <- wos_c$M
-if (length(wos_c$campos_faltantes) > 0) REG$nota(paste("[wos] DECLARADO: faltan ->", paste(wos_c$campos_faltantes, collapse = ", ")))
-pm_c <- REG$paso("lectura PubMed", function() { p <- construir_M_pubmed(pubmed_paths); assign("pm_c_res", p, envir = .GlobalEnv) }); pm_c <- if (exists("pm_c_res")) pm_c_res else list(M = NULL, campos_faltantes = character(0)); M_pubmed <- pm_c$M
-if (length(pm_c$campos_faltantes) > 0) REG$nota(paste("[pubmed] DECLARADO: faltan ->", paste(pm_c$campos_faltantes, collapse = ", ")))
+M_bib <- REG$paso("lectura .bib", function() { m <- read_bib_custom(bib_path); assign("M_bib_res", m, envir = .GlobalEnv) })
+M_bib <- if (exists("M_bib_res")) M_bib_res else data.frame()
+REG$nota(paste(".bib leido:", nrow(M_bib), "registros"))
 
-# Filtrar retractados de los marcos M antes de restringir ventana
-filtrar_retractados <- function(M) { if (is.null(M) || !"DI" %in% names(M)) return(M); d <- normalize_doi(M$DI); n_antes <- nrow(M); M <- M[is.na(d) | !d %in% RETRACTED, , drop = FALSE]; if (n_antes != nrow(M)) REG$nota(sprintf("Retractados filtrados del marco M: %d -> %d (-%d)", n_antes, nrow(M), n_antes - nrow(M))); M }
-M_scopus <- filtrar_retractados(M_scopus); M_wos <- filtrar_retractados(M_wos); M_pubmed <- filtrar_retractados(M_pubmed)
+campos_faltantes <- character(0)
+tiene <- function(campo, df) campo %in% names(df) && any(!is.na(df[[campo]]) & nzchar(as.character(df[[campo]])))
+if (!tiene("TC", M_bib)) campos_faltantes <- c(campos_faltantes, "TC (citas)")
+if (!tiene("CR", M_bib)) campos_faltantes <- c(campos_faltantes, "CR (referencias citadas)")
+if (!tiene("C1", M_bib)) campos_faltantes <- c(campos_faltantes, "C1 (afiliaciones)")
+if (!tiene("DE", M_bib)) campos_faltantes <- c(campos_faltantes, "DE (keywords de autor)")
+if (length(campos_faltantes) > 0) REG$nota(paste("[bib] DECLARADO: faltan ->", paste(campos_faltantes, collapse = ", ")))
 
-restringir_ventana <- function(M) { if (is.null(M) || !"PY" %in% names(M)) return(M); M[!is.na(M$PY) & M$PY >= ANIO_MIN & M$PY <= ANIO_MAX, , drop = FALSE] }
-M_scopus <- restringir_ventana(M_scopus); M_wos <- restringir_ventana(M_wos); M_pubmed <- restringir_ventana(M_pubmed)
-fusionar_M <- function(...) { l <- list(...); l <- l[!sapply(l, is.null)]; if (length(l) == 0) return(NULL); if (length(l) == 1) return(l[[1]]); campos <- unique(unlist(lapply(l, names))); l <- lapply(l, function(x) { for (f in setdiff(campos, names(x))) x[[f]] <- NA; x[, campos, drop = FALSE] }); f <- do.call(rbind, l); if ("DI" %in% campos) { d <- normalize_doi(f$DI); t <- normalize_title(f$TI); dup <- (duplicated(d) & !is.na(d)) | (is.na(d) & duplicated(t) & !is.na(t)); f <- f[!dup, , drop = FALSE] }; f }
-M_fusion <- fusionar_M(M_wos, M_scopus, M_pubmed)
-if (!is.null(M_fusion)) REG$nota(paste("Fusion 3 bases:", nrow(M_fusion), "registros"))
-corpora <- list(scopus = M_scopus, wos = M_wos, pubmed = M_pubmed, fusion_3bases = M_fusion)
+# Filtrar retractados
+filtrar_retractados <- function(M) { if (is.null(M) || nrow(M) == 0 || !"DI" %in% names(M)) return(M); d <- normalize_doi(M$DI); n_antes <- nrow(M); M <- M[is.na(d) | !d %in% RETRACTED, , drop = FALSE]; if (n_antes != nrow(M)) REG$nota(sprintf("Retractados filtrados: %d -> %d (-%d)", n_antes, nrow(M), n_antes - nrow(M))); M }
+M_bib <- filtrar_retractados(M_bib)
+
+# Restringir ventana temporal
+restringir_ventana <- function(M) { if (is.null(M) || nrow(M) == 0 || !"PY" %in% names(M)) return(M); M[!is.na(M$PY) & M$PY >= ANIO_MIN & M$PY <= ANIO_MAX, , drop = FALSE] }
+M_bib <- restringir_ventana(M_bib)
+REG$nota(paste("Corpus .bib en ventana:", nrow(M_bib), "registros"))
+
+corpora <- list(bib = M_bib)
 corpora <- corpora[!sapply(corpora, is.null)]
-# Bateria B01-B22
+
+# ---------------------------------------------------------------------------
+# Bateria B01-B22 (sin cambios)
+# ---------------------------------------------------------------------------
 correr_bateria <- function(M, etiqueta, dir_tablas, dir_figuras, reg) {
   dir.create(dir_tablas, recursive = TRUE, showWarnings = FALSE); dir.create(dir_figuras, recursive = TRUE, showWarnings = FALSE)
   reg$nota(sprintf("[%s] corpus %d-%d: %d registros", etiqueta, ANIO_MIN, ANIO_MAX, nrow(M)))
@@ -233,8 +245,6 @@ correr_bateria <- function(M, etiqueta, dir_tablas, dir_figuras, reg) {
   if (!tiene("C1")) reg$nota(sprintf("[%s] DECLARADO: sin C1", etiqueta))
 
   # FCON: seleccion dinamica del campo conceptual (DE -> AB -> TI)
-  # Si DE existe se usa directamente; si no, se extraen terminos de AB (minfreq=15)
-  # o de TI (minfreq=5) con termExtraction y se copian a DE en una copia del marco
   Mc <- M; fcon_campo <- "DE"; fcon_origen <- "DE (keywords de autor)"; fcon_minfreq <- 5
   if (!tiene("DE")) {
     fcon_result <- tryCatch({
@@ -290,7 +300,6 @@ correr_bateria <- function(M, etiqueta, dir_tablas, dir_figuras, reg) {
       kgl <- tidyr::pivot_longer(kg, -Year, names_to = "keyword", values_to = "n")
       ggplot2::ggsave(file.path(dir_figuras, "B09c_crecimiento_keywords.png"), ggplot2::ggplot(kgl, ggplot2::aes(Year, n, color = keyword)) + ggplot2::geom_line(), width = 9, height = 6, dpi = 300)
     } else {
-      # FCON: terminos extraidos de AB o TI ya copiados a Mc$DE
       tabla <- sort(table(unlist(strsplit(Mc$DE[!is.na(Mc$DE) & nzchar(as.character(Mc$DE))], ";"))), decreasing = TRUE)
       tt <- data.frame(term = names(tabla), n = as.integer(tabla))[1:min(30, length(tabla)), ]
       write.csv(tt, file.path(dir_tablas, "B09_top_terminos.csv"), row.names = FALSE)

@@ -3,3 +3,4 @@
 # and scripts/02_bibliometrix_replication.R; they are excluded from version control.
 raw/
 https://github.com/estefanyackerman-dot/psilocybin-bibliometrics-2026/tree/patch-1/raw
+.Rproj.user

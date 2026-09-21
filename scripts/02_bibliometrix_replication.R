@@ -151,41 +151,34 @@ read_bib_custom <- function(path) {
   get_field <- function(rec, field) { v <- rec[[field]]; if (is.null(v)) NA_character_ else v }
 
   df <- data.frame(
-    AU = vapply(parsed, get_field, "author", character(1)),
+    AU = vapply(parsed, get_field, "authors", character(1)),
     TI = vapply(parsed, get_field, "title", character(1)),
-    SO = vapply(parsed, get_field, "journal", character(1)),
-    DE = vapply(parsed, get_field, "keywords", character(1)),
+    SO = vapply(parsed, get_field, "source", character(1)),
+    DE = vapply(parsed, get_field, "author_keywords", character(1)),
     AB = vapply(parsed, get_field, "abstract", character(1)),
-    PY = suppressWarnings(as.integer(vapply(parsed, get_field, "year", character(1)))),
+    PY = suppressWarnings(as.integer(vapply(parsed, get_field, "publication_year", character(1)))),
     DI = vapply(parsed, get_field, "doi", character(1)),
-    DT = vapply(parsed, get_field, "entry_type", character(1)),
+    DT = vapply(parsed, get_field, "document_type", character(1)),
     UT = paste0("BIB-", seq_along(parsed)),
     stringsAsFactors = FALSE
   )
 
   # Formatear AU al estilo bibliometrix: "Apellido, Inicial; Apellido2, Inicial2"
+  # El .bib usa pares separados por comas: "Apellido, Nombre, Apellido2, Nombre2, ..."
   fa <- function(a) {
     if (is.na(a) || !nzchar(a)) return(NA_character_)
-    authors <- strsplit(a, "\\s+and\\s+")[[1]]
-    fmt <- function(name) {
-      name <- trimws(name)
-      if (grepl(",", name)) {
-        partes <- strsplit(name, ",")[[1]]
-        apellido <- trimws(partes[1])
-        if (length(partes) > 1) {
-          inicial <- toupper(substr(trimws(partes[2]), 1, 1))
-          paste0(apellido, " ", inicial)
-        } else apellido
-      } else {
-        partes <- strsplit(name, "\\s+")[[1]]
-        if (length(partes) >= 2) {
-          apellido <- partes[length(partes)]
-          inicial <- toupper(substr(partes[1], 1, 1))
-          paste0(apellido, " ", inicial)
-        } else name
-      }
+    parts <- trimws(strsplit(a, ",")[[1]])
+    parts <- parts[nzchar(parts)]
+    n <- length(parts)
+    if (n < 2) return(NA_character_)
+    n_pairs <- n %/% 2
+    authors <- character(n_pairs)
+    for (i in seq_len(n_pairs)) {
+      apellido <- parts[2 * i - 1]
+      inicial <- toupper(substr(parts[2 * i], 1, 1))
+      authors[i] <- paste0(apellido, " ", inicial)
     }
-    paste(vapply(authors, fmt, character(1)), collapse = ";")
+    paste(authors, collapse = ";")
   }
   df$AU <- vapply(df$AU, fa, character(1))
 
@@ -195,16 +188,17 @@ read_bib_custom <- function(path) {
   df$DI <- normalize_doi(df$DI)
 
   df$DT <- dplyr::case_when(
+    is.na(df$DT) | df$DT == "" ~ tools::toTitleCase(vapply(parsed, get_field, "entry_type", character(1))),
     df$DT == "article" ~ "Article",
     df$DT == "inproceedings" ~ "Conference Paper",
     TRUE ~ tools::toTitleCase(df$DT)
   )
 
-  # Campos no disponibles en el .bib
-  df$ID <- NA_character_   # Keywords Plus
-  df$C1 <- NA_character_   # Afiliaciones
-  df$CR <- NA_character_   # Referencias citadas
-  df$TC <- NA_integer_     # Times Cited
+  # Campos adicionales disponibles en el .bib
+  df$ID <- vapply(parsed, get_field, "keywords_plus", character(1))   # Keywords Plus
+  df$C1 <- vapply(parsed, get_field, "author_affiliations", character(1))  # Afiliaciones
+  df$CR <- vapply(parsed, get_field, "cited_references", character(1))     # Referencias citadas
+  df$TC <- suppressWarnings(as.integer(vapply(parsed, get_field, "times_cited", character(1))))  # Times Cited
   df$DB <- "BIBTEX"
   df
 }
@@ -333,7 +327,7 @@ correr_bateria <- function(M, etiqueta, dir_tablas, dir_figuras, reg) {
       ggplot2::ggsave(file.path(dir_figuras, "B09_top_keywords.png"), ggplot2::ggplot(tk, ggplot2::aes(Articles, reorder(Keyword, Articles))) + ggplot2::geom_col() + ggplot2::labs(x = "Documentos", y = NULL), width = 8, height = 7, dpi = 300)
       GENERICOS <- c("PSILOCYBIN", "PSYCHEDELICS", "PSYCHEDELIC", "DEPRESSION", "ANXIETY")
       write.csv(head(tk[!tk$Keyword %in% GENERICOS, ], 20), file.path(dir_tablas, "B09b_top_keywords_sin_genericas.csv"), row.names = FALSE)
-      kg <- keywordGrowth(M, top.keywords = 10, cdf = TRUE, sep = ";"); write.csv(kg, file.path(dir_tablas, "B09c_crecimiento_keywords.csv"), row.names = FALSE)
+      kg <- KeywordGrowth(M, top.keywords = 10, cdf = TRUE, sep = ";"); write.csv(kg, file.path(dir_tablas, "B09c_crecimiento_keywords.csv"), row.names = FALSE)
       kgl <- tidyr::pivot_longer(kg, -Year, names_to = "keyword", values_to = "n")
       ggplot2::ggsave(file.path(dir_figuras, "B09c_crecimiento_keywords.png"), ggplot2::ggplot(kgl, ggplot2::aes(Year, n, color = keyword)) + ggplot2::geom_line(), width = 9, height = 6, dpi = 300)
     } else {

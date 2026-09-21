@@ -262,7 +262,7 @@ correr_bateria <- function(M, etiqueta, dir_tablas, dir_figuras, reg) {
   }
 
   resultados <- NULL
-  reg$paso(paste(etiqueta, "biblioAnalysis"), function() { resultados <<- biblioAnalysis(M, sep = ";"); S <- summary(resultados, k = 25, pause = FALSE); capture.output(S, file = file.path(dir_tablas, "B00_resumen.txt")); write.csv(S$MainInformationDF, file.path(dir_tablas, "B01_informacion_principal.csv"), row.names = FALSE); assign(paste0("S_", etiqueta), S, envir = .GlobalEnv) })
+  reg$paso(paste(etiqueta, "biblioAnalysis"), function(TRUE) { resultados <<- biblioAnalysis(M, sep = ";"); S <- summary(resultados, k = 25, pause = FALSE); capture.output(S, file = file.path(dir_tablas, "B00_resumen.txt")); write.csv(S$MainInformationDF, file.path(dir_tablas, "B01_informacion_principal.csv"), row.names = FALSE); assign(paste0("S_", etiqueta), S, envir = .GlobalEnv) })
   S <- get0(paste0("S_", etiqueta), envir = .GlobalEnv)
   if (tiene("TC")) reg$paso(paste(etiqueta, "citacion anual"), function() { anual <- M %>% dplyr::filter(!is.na(PY)) %>% dplyr::group_by(PY) %>% dplyr::summarise(Documents = dplyr::n(), MeanTC = round(mean(TC, na.rm = TRUE), 2), .groups = "drop"); write.csv(anual, file.path(dir_tablas, "B02_citacion_anual.csv"), row.names = FALSE); ggplot2::ggsave(file.path(dir_figuras, "B02_citacion_media_anual.png"), ggplot2::ggplot(anual, ggplot2::aes(PY, MeanTC)) + ggplot2::geom_col() + ggplot2::labs(x = "Ano", y = "Citas promedio"), width = 7, height = 5, dpi = 300) })
   if (!is.null(S)) {

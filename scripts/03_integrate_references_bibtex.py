@@ -63,12 +63,86 @@ def source_fields(source, fields):
     return output
 
 
-STANDARD_TAGS = ("AU", "TI", "AB", "PY", "SO", "DT", "DE", "ID", "C1", "RP", "CR", "TC", "DI", "UT")
+STANDARD_TAGS = (
+    "authors",
+    "title",
+    "abstract",
+    "publication_year",
+    "source",
+    "document_type",
+    "author_keywords",
+    "keywords_plus",
+    "author_affiliations",
+    "corresponding_author",
+    "cited_references",
+    "times_cited",
+    "doi",
+    "unique_identifier",
+)
+STANDARD_TAG_INPUTS = dict(
+    zip(
+        STANDARD_TAGS,
+        (
+            "AU",
+            "TI",
+            "AB",
+            "PY",
+            "SO",
+            "DT",
+            "DE",
+            "ID",
+            "C1",
+            "RP",
+            "CR",
+            "TC",
+            "DI",
+            "UT",
+        ),
+    )
+)
+TAG_ALIASES = {
+    **dict(zip(STANDARD_TAG_INPUTS.values(), STANDARD_TAGS)),
+    **{name: name for name in STANDARD_TAGS},
+}
+LIST_TAGS = {
+    "author_keywords",
+    "keywords_plus",
+    "author_affiliations",
+    "cited_references",
+}
+
+
+def normalize_tag_value(name, value):
+    value = clean(value)
+    if name not in LIST_TAGS:
+        return value
+    unique = OrderedDict()
+    for item in value.split(";"):
+        item = clean(item)
+        if item:
+            unique.setdefault(item.casefold(), item)
+    return "; ".join(unique.values())
+
+
+def normalize_tags(tags):
+    """Normalize tag names and keep only the first value for each tag."""
+    normalized = OrderedDict()
+    for name, value in tags.items():
+        name = TAG_ALIASES.get(clean(name).lower(), clean(name).lower())
+        value = normalize_tag_value(name, value)
+        if name and (name not in normalized or not normalized[name]) and value:
+            normalized[name] = value
+    return normalized
 
 
 def standard_tags(**values):
     """Build the requested source-independent fields, including empty ones."""
-    return {name: clean(values.get(name, "")) for name in STANDARD_TAGS}
+    return normalize_tags(
+        {
+            name: values.get(input_name, values.get(name, ""))
+            for name, input_name in STANDARD_TAG_INPUTS.items()
+        }
+    )
 
 
 def ris_records(path):
@@ -315,7 +389,8 @@ def merge_records(records):
                 target[field] = record[field]
         if len(record["authors"]) > len(target["authors"]):
             target["authors"] = record["authors"]
-        for name, value in record.get("tags", {}).items():
+        target["tags"] = normalize_tags(target.get("tags", {}))
+        for name, value in normalize_tags(record.get("tags", {})).items():
             if not target.setdefault("tags", {}).get(name) and value:
                 target["tags"][name] = value
         for name, value in record.get("extra", {}).items():
@@ -364,25 +439,26 @@ def to_bibtex(record, used):
     )
     fields = [
         *record.get("tags", standard_tags()).items(),
-        ("author", " and ".join(record["authors"])),
-        ("title", record["title"]),
-        ("journal", record["journal"]),
-        ("year", record["year"]),
         ("volume", record["volume"]),
         ("number", record["number"]),
         ("pages", record["pages"]),
-        ("doi", record["doi"]),
         ("issn", record["issn"]),
-        ("abstract", record["abstract"]),
-        ("keywords", record["keywords"]),
         ("url", record["url"]),
         ("pmid", record["pmid"]),
         ("note", f"Source: {record['source']}"),
     ]
+    unique_fields = []
+    seen_names = set()
+    for name, value in fields:
+        normalized_name = name.lower()
+        if normalized_name not in seen_names:
+            seen_names.add(normalized_name)
+            unique_fields.append((normalized_name, value))
+
     lines = [
         f"@{entry_type}{{{key_for(record, used)},"
     ]
-    for name, value in fields:
+    for name, value in unique_fields:
         if value:
             lines.append(f"  {name} = {{{bib_escape(value)}}},")
     lines[-1] = lines[-1].rstrip(",")

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Integrate complete RIS and CSV exports into one deduplicated BibTeX file.
+"""Integrate RIS and CSV exports into one deduplicated BibTeX file.
 
-Besides normalized BibTeX fields, every non-empty original field is retained
-with a source prefix (for example ``wos_ut`` or ``scopus_cited_by``).
+Besides normalized BibTeX fields, only the requested standardized tags are
+retained.
 """
 
 import csv
@@ -106,7 +106,7 @@ def first(record, *names):
     return ""
 
 
-def join_values(record, *names, separator="; "):
+def join_values(record, *names, separator=", "):
     values = []
     for name in names:
         values.extend(clean(value) for value in record.get(name, []) if clean(value))
@@ -118,7 +118,7 @@ def parse_ris(path, source):
     for record in ris_records(path):
         authors = record.get("AU", [])
         tags = standard_tags(
-            AU="; ".join(clean(value) for value in authors if clean(value)),
+            AU=", ".join(clean(value) for value in authors if clean(value)),
             TI=first(record, "TI", "T1"),
             AB=first(record, "AB"),
             PY=first(record, "PY"),
@@ -176,7 +176,7 @@ def parse_scopus(path):
         for row in reader:
             fields = {name: value for name, value in row.items() if name}
             tags = standard_tags(
-                AU=row.get("Authors"),
+                AU=", ".join(split_scopus_authors(row.get("Authors"))),
                 TI=row.get("Title"),
                 AB=row.get("Abstract"),
                 PY=row.get("Year"),
@@ -379,8 +379,9 @@ def to_bibtex(record, used):
         ("pmid", record["pmid"]),
         ("note", f"Source: {record['source']}"),
     ]
-    fields.extend(record.get("extra", {}).items())
-    lines = [f"@{entry_type}{{{key_for(record, used)},"]
+    lines = [
+        f"@{entry_type}{{{key_for(record, used)},"
+    ]
     for name, value in fields:
         if value:
             lines.append(f"  {name} = {{{bib_escape(value)}}},")
